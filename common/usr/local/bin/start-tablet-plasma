@@ -6,4 +6,4 @@ export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=KDE
 export XDG_MENU_PREFIX=plasma-
 export QT_QPA_PLATFORM=wayland
-exec dbus-run-session sh -c "/usr/lib/org_kde_powerdevil >/dev/null 2>&1 & exec kwin_wayland --drm --no-lockscreen --exit-with-session=plasmashell" >>/tmp/kwin.log 2>&1
+exec dbus-run-session sh -c '(i=0; while [ ! -S "$XDG_RUNTIME_DIR/wayland-0" ] && [ "$i" -lt 30 ]; do sleep 0.5; i=$((i+1)); done; WAYLAND_DISPLAY=wayland-0 exec /usr/lib/org_kde_powerdevil) >/tmp/powerdevil.log 2>&1 & exec kwin_wayland --drm --no-lockscreen --exit-with-session=plasmashell' >>/tmp/kwin.log 2>&1
