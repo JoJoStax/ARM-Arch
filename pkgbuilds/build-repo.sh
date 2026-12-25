@@ -17,7 +17,7 @@ PATCHES_DIR="$SCRIPT_DIR/patches"
 UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/CachyOS/CachyOS-PKGBUILDS.git}"
 LOG_FILE="$WORK_DIR/build.log"
 
-mkdir -p "$WORK_DIR" "$OUT_DIR"
+mkdir -p "$WORK_DIR/stage" "$OUT_DIR"
 : > "$LOG_FILE"
 
 if [ ! -d "$WORK_DIR/CachyOS-PKGBUILDS/.git" ]; then
