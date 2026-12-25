@@ -11,7 +11,7 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
 
 ## Reference Device: Lenovo Idea Tab Pro (`TB373FU`)
 
-> **Note:** No proprietary firmware blobs, Wi-Fi credentials, MAC addresses, or partition backups are included. Use `scripts/extract-firmware.sh` to extract firmware read-only from your own tablet's `nvdata` and `super` (`vendor_a`) partitions.
+> **Note:** No proprietary firmware blobs, Wi-Fi credentials, MAC addresses, or partition backups are included. Use `devices/lenovo-tb373fu/scripts/extract-firmware.sh` to extract firmware read-only from your own tablet's `nvdata` and `super` (`vendor_a`) partitions.
 
 ## Hardware Status (Verified Live)
 
@@ -34,19 +34,25 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
 ## Repository Layout
 
 - `FINDINGS.md` — Every hardware quirk, root cause, and fix discovered during bring-up.
-- `scripts/extract-firmware.sh` — Extracts required calibration & firmware read-only from `nvdata` and `vendor_a` inside `super`.
-- `configs/` — Sanitized live system & KDE configurations copied directly from the working tablet:
-  - `etc/systemd/system/` — `buntos-*` hardware services (explicitly **without** `buntos-slot-keep`), `gpu-tune.service`, `seatd.service.d/vtbound.conf`, `buntos-sound.service.d/volume.conf`
-  - `etc/modprobe.d/90-buntos-tb375fc-gpu.conf` — `soft_max_mhz=1400`
+- `HANDOFF.md` — Verified live state on the tablet and next steps.
+- `common/` — Shared configs across ARM64 tablets/handhelds:
+  - `etc/polkit-1/rules.d/50-cachyos-pi.rules` — Passwordless Polkit for `cachyos-pi` (update username for your user)
   - `etc/sysctl.d/99-cachyos-tablet.conf` — CachyOS-inspired VM/network tuning adapted for 12 GiB RAM (no zram module)
+  - `etc/systemd/system/seatd.service.d/vtbound.conf` — `seatd` `/run` write path fix
   - `etc/udev/rules.d/60-cachyos-ioschedulers.rules` — `kyber` I/O scheduler on UFS flash
-  - `etc/polkit-1/rules.d/50-cachyos-pi.rules` — Passwordless Polkit for `cachyos-pi`
-  - `etc/environment` — PanVK v11 enable + 2 GiB single-file Mesa shader cache
-  - `etc/fstab` — `btrfs` `noatime,compress=zstd:1,subvol=buntos-full`
+  - `home/.config/kdeglobals` — BreezeDark + fast animation defaults
   - `usr/local/bin/start-tablet-plasma` — Clean KWin Wayland session launcher (`XDG_MENU_PREFIX=plasma-`, `org_kde_powerdevil`)
-  - `usr/local/sbin/` — `boot-android`, `buntos-firstboot`, `gpu-tune`, `speakers-unmute`
-  - `home/.config/` — `kwinrc`, `kwinoutputconfig.json`, `kdeglobals`
-  - `home/Desktop/Reboot-to-Android.desktop` — One-tap switcher back to Android (`slot _a`)
+- `devices/` — Per-device bring-up overlays (see [`devices/README.md`](devices/README.md)):
+  - `devices/lenovo-tb373fu/scripts/extract-firmware.sh` — Extracts required calibration & firmware read-only from `nvdata` and `vendor_a` inside `super`
+  - `devices/lenovo-tb373fu/configs/` — Sanitized live system & KDE configs copied from the working tablet:
+    - `etc/systemd/system/` — `buntos-*` hardware services (explicitly **without** `buntos-slot-keep`), `gpu-tune.service`, `buntos-sound.service.d/volume.conf`
+    - `etc/modprobe.d/90-buntos-tb375fc-gpu.conf` — `soft_max_mhz=1400`
+    - `etc/modules-load.d/usb-host.conf` — `xhci-mtk-hcd`, `xhci-plat-hcd`, `usbhid`, `hid-generic`
+    - `etc/environment` — PanVK v11 enable + 2 GiB single-file Mesa shader cache
+    - `etc/fstab` — `btrfs` `noatime,compress=zstd:1,subvol=buntos-full`
+    - `usr/local/sbin/` — `boot-android`, `buntos-firstboot`, `gpu-tune`, `speakers-unmute`
+    - `home/.config/` — `kwinrc`, `kwinoutputconfig.json`
+    - `home/Desktop/Reboot-to-Android.desktop` — One-tap switcher back to Android (`slot _a`)
 
 ## Dual-Boot Partition Layout (`/dev/sdc`, 4096-byte sectors)
 
@@ -72,10 +78,10 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
    ```
 3. **Extract firmware from your own tablet partitions:**
    ```bash
-   sudo ./scripts/extract-firmware.sh
+   sudo ./devices/lenovo-tb373fu/scripts/extract-firmware.sh
    ```
 4. **Build `initramfs` & `boot-menu.img`** (with `keep-slot` disabled in `initramfs/init`, `buntos.autoreboot=30` removed, and `drm_client_lib.active=` changed to `xrm_client_lib.active=` in `dev.cmdline`).
-5. **Copy configs from `configs/`**, enable `seatd`, `NetworkManager`, `buntos-gpu`, `buntos-display`, `buntos-wifi`, `buntos-bluetooth`, `bluetooth`, `buntos-sound`, `buntos-charge`, `buntos-usb-host-watch`, `gpu-tune`, and `fstrim.timer`.
+5. **Copy configs from `common/` and `devices/lenovo-tb373fu/configs/`**, enable `seatd`, `NetworkManager`, `buntos-gpu`, `buntos-display`, `buntos-wifi`, `buntos-bluetooth`, `bluetooth`, `buntos-sound`, `buntos-charge`, `buntos-usb-host-watch`, `gpu-tune`, and `fstrim.timer`.
 6. **Install desktop & gaming stack:**
    ```bash
    pacman -S plasma-desktop plasma-workspace kwin plasma-keyboard plasma-pa plasma-nm \
