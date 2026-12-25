@@ -44,6 +44,7 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
   - `usr/local/bin/start-tablet-plasma` — Clean KWin Wayland session launcher (`XDG_MENU_PREFIX=plasma-`, `org_kde_powerdevil`)
 - `devices/` — Per-device bring-up overlays (see [`devices/README.md`](devices/README.md)):
   - `devices/lenovo-tb373fu/scripts/extract-firmware.sh` — Extracts required calibration & firmware read-only from `nvdata` and `vendor_a` inside `super`
+- `pkgbuilds/` — `[arm-arch]` `aarch64` pacman repo builder (`build-repo.sh`, `exclude.txt`, `patches/`) that ports `CachyOS/CachyOS-PKGBUILDS` with an exclude-list approach (see [`pkgbuilds/README.md`](pkgbuilds/README.md)).
   - `devices/lenovo-tb373fu/configs/` — Sanitized live system & KDE configs copied from the working tablet:
     - `etc/systemd/system/` — `buntos-*` hardware services (explicitly **without** `buntos-slot-keep`), `gpu-tune.service`, `buntos-sound.service.d/volume.conf`
     - `etc/modprobe.d/90-buntos-tb375fc-gpu.conf` — `soft_max_mhz=1400`

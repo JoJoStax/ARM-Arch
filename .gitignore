@@ -3,3 +3,5 @@
 *.tar.gz
 *.log
 __pycache__/
+pkgbuilds/work/
+pkgbuilds/out/

@@ -1,0 +1,21 @@
+# Exclude list for CachyOS-PKGBUILDS -> [arm-arch] (aarch64)
+# Only add packages that are truly x86_64-only or hardware-incompatible.
+# Everything NOT listed here will be attempted on aarch64.
+#
+# Format: <directory-name>  # reason
+
+# x86_64-only firmware / microcode / bootloaders
+intel-ucode        # x86_64 CPU microcode
+amd-ucode          # x86_64 CPU microcode
+limine             # x86 BIOS/UEFI focused
+refind             # x86 EFI defaults
+grub               # not used on Android LK / U-Boot ARM tablets
+
+# x86_64-only kernels & out-of-tree GPU drivers
+linux-cachyos      # x86_64 kernel tree
+nvidia-utils       # x86_64 proprietary NVIDIA driver
+nvidia-open        # x86_64 NVIDIA kernel module
+lib32-             # x86 32-bit multilib packages (prefix match)
+
+# Handled separately / device-specific
+buntos-slot-keep   # explicitly forbidden on A/B tablets (breaks LK fallback)
