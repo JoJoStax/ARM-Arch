@@ -1,0 +1,8 @@
+#
+# This file is parsed by pam_env module
+#
+# Syntax: simple "KEY=VAL" pairs on separate lines
+#
+MESA_SHADER_CACHE_MAX_SIZE=2G
+MESA_DISK_CACHE_SINGLE_FILE=1
+PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1

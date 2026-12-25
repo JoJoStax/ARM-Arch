@@ -1,0 +1,15 @@
+#!/bin/sh
+# Explicit OS switcher: marks Android slot _a active in misc and reboots into Android
+MISC=/dev/disk/by-partlabel/misc
+[ -b "$MISC" ] || { echo "misc partition not found"; exit 1; }
+MAGIC=$(dd if="$MISC" bs=1 skip=2052 count=4 2>/dev/null)
+if [ "$MAGIC" != "BCAB" ]; then
+  echo "Unexpected misc magic: $MAGIC — aborting safely."
+  exit 1
+fi
+# Write "_a\0\0" to slot_suffix at 0x800, raise slot _a priority/tries (15,7)
+printf "_a\x00\x00" | dd of="$MISC" bs=1 seek=2048 count=4 conv=notrunc,fsync 2>/dev/null
+printf "\x7f" | dd of="$MISC" bs=1 seek=2064 count=1 conv=notrunc,fsync 2>/dev/null
+sync
+echo "Switching to Android (slot _a)..."
+reboot

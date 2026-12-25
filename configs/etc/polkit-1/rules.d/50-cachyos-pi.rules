@@ -1,0 +1,8 @@
+// Allow user jojo to run CachyOS Package Installer actions without a password prompt
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.cachyos.cachyos-pi") === 0 &&
+        subject.isInGroup("wheel") &&
+        subject.user === "jojo") {
+        return polkit.Result.YES;
+    }
+});

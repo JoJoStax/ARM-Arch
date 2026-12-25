@@ -1,0 +1,2 @@
+# Use kyber low-latency scheduler on UFS flash
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber"

@@ -1,0 +1,13 @@
+[Unit]
+Description=buntOS TB373FU firstboot resize & USB gadget
+DefaultDependencies=no
+After=local-fs.target
+Before=network.target sshd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/buntos-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1 @@
+PARTLABEL=buntos / btrfs rw,noatime,compress=zstd:1,subvol=buntos-full 0 1

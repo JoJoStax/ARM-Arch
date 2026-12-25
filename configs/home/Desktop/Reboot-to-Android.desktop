@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Reboot to Android
+Comment=Switch active slot back to Android (slot _a) and reboot
+Exec=sudo /usr/local/sbin/boot-android
+Icon=system-reboot
+Terminal=true
+Categories=System;

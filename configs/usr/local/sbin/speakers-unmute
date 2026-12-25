@@ -1,0 +1,5 @@
+#!/bin/sh
+for n in 0 1 2 3; do
+  amixer -q -c TB375FC cset "name=Amp${n} PCM Playback Volume" 540 2>/dev/null || true
+done
+amixer -q -c TB375FC sset Speakers unmute 2>/dev/null || true

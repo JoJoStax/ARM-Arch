@@ -1,0 +1,12 @@
+[Unit]
+Description=Tune Mali-G615 (panthor) devfreq floor and ramp speed
+After=buntos-gpu.service
+Requires=buntos-gpu.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gpu-tune
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

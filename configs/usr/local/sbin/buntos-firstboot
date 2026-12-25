@@ -1,0 +1,37 @@
+#!/bin/sh
+# 1. Grow btrfs to fill full 147.38 GiB partition
+if command -v btrfs >/dev/null 2>&1; then
+  btrfs filesystem resize max / >/dev/null 2>&1 || true
+fi
+# 2. Ensure SSH host keys exist and start sshd
+if command -v ssh-keygen >/dev/null 2>&1; then
+  ssh-keygen -A >/dev/null 2>&1 || true
+fi
+mkdir -p /run/sshd
+# 3. Ensure USB gadget ACM+NCM stays up at 172.16.42.1/24
+if [ -d /sys/kernel/config/usb_gadget ] && [ -e /sys/class/udc/11201000.usb ]; then
+  G=/sys/kernel/config/usb_gadget/buntos
+  if [ ! -d "$G" ]; then
+    mkdir -p "$G"
+    echo 0x1d6b > "$G/idVendor"
+    echo 0x0104 > "$G/idProduct"
+    echo 0x0100 > "$G/bcdDevice"
+    echo 0x0200 > "$G/bcdUSB"
+    mkdir -p "$G/strings/0x409"
+    echo "TB373FU" > "$G/strings/0x409/serialnumber"
+    echo "ArchARM" > "$G/strings/0x409/manufacturer"
+    echo "TB373FU Linux 7.2" > "$G/strings/0x409/product"
+    mkdir -p "$G/configs/c.1/strings/0x409"
+    echo "ACM+NCM" > "$G/configs/c.1/strings/0x409/configuration"
+    mkdir -p "$G/functions/acm.usb0" "$G/functions/ncm.usb0"
+    echo "02:62:75:6e:74:01" > "$G/functions/ncm.usb0/dev_addr"
+    echo "02:62:75:6e:74:02" > "$G/functions/ncm.usb0/host_addr"
+    ln -sf "$G/functions/acm.usb0" "$G/configs/c.1/"
+    ln -sf "$G/functions/ncm.usb0" "$G/configs/c.1/"
+    echo "11201000.usb" > "$G/UDC"
+    sleep 1
+  fi
+  ip link set usb0 up 2>/dev/null || true
+  ip addr add 172.16.42.1/24 dev usb0 2>/dev/null || true
+fi
+ip route show default | grep -q . || ip route replace default via 172.16.42.2 dev usb0 metric 900 2>/dev/null || true

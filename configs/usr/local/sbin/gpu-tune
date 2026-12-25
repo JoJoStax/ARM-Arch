@@ -1,0 +1,8 @@
+#!/bin/sh
+D=/sys/class/devfreq/13000000.gpu
+[ -d "$D" ] || exit 0
+# Keep coil-whine-free floor at 542 MHz, full burst up to 1400 MHz, fast 10ms polling
+echo 542000000 > "$D/min_freq" 2>/dev/null || true
+echo 1400000000 > "$D/max_freq" 2>/dev/null || true
+echo 10 > "$D/polling_interval" 2>/dev/null || true
+echo 1400 > /sys/module/panthor/parameters/soft_max_mhz 2>/dev/null || true

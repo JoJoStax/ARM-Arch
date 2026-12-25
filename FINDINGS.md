@@ -1,0 +1,42 @@
+# Findings & Fixes (`TB373FU` Arch Linux ARM)
+
+Concise engineering log of every problem hit and how it was solved.
+
+## Bootloader & Boot Image
+- **Stock LK constraints:** No `fastboot boot`, rejects unsigned `dtbo`, asserts without AVB disabled (`vbmeta_b` byte `123` → `3` fixes `slot _b` while leaving `vbmeta_a` untouched). Use DTB-embedded `boot.img` (`test-kernel/build-test.sh`) alongside stock `vendor_boot_b`, `dtbo_b`, and `init_boot_b`.
+- **Do not patch `lk_a`/`lk_b` for Orange State:** High brick risk on MediaTek. Once `mediatek-drm` binds `card1-DSI-1`, Linux owns the real display pipeline directly.
+- **`buntos.autoreboot=30`:** Must be removed from `profiles/dev.cmdline` or the kernel cleanly reboots after ~30–42 seconds in initramfs.
+- **`drm_client_lib.active=`:** Disables `fbcon` output on `simpledrm`. Replace with `xrm_client_lib.active=` (same length) for visible boot console.
+- **Preserve A/B fallback:** Never install `buntos-slot-keep.service` and replace `recovery-action keep-slot` in `initramfs/init` with a no-op so LK falls back to Android (`slot _a`) after failed boots.
+- **`buntos.lk_bootmode=8` (`bootreason=usb`):** Off-mode USB charging boot does **not** load `connsys` firmware in LK, so both `wlan0` (`mt7921soc`) and `hci0` (`btmtkbeif`) disappear for that boot. Reboot normally (`bootmode=0`) and both come right back.
+
+## Display, Input, & Firmware
+- **Missing `/lib/modules/7.2.12-tb375fc-1`:** Arch Linux ARM ships `7.1.6-1-aarch64-ARCH`; the tablet's kernel modules (`novatek-nvt-spi`, `panel-novatek-nt36532`, `mediatek-drm`, `panthor`, `mt7921soc`, `btmtkbeif`, `aw88395`, `fuse`, etc.) must be built from `buntos-TB375FC` and installed with `depmod -a 7.2.12-tb375fc-1`.
+- **`display-up` dependency order:** `panel-novatek-nt36532` and `novatek-nvt-spi` (touch/stylus) depend on `mtk_smi`, `mtk_iommu`, and `tps65132_regulator` (LCD bias regulator at `i2c@11cc3000/regulator@3e`). Prepending `modprobe -a mtk_smi mtk_iommu tps65132_regulator spi-mt65xx novatek-nvt-spi` to `/usr/libexec/buntos/display-up` brings up `card1-DSI-1`, touchscreen (`event4`), and stylus (`event5`) reliably.
+- **Proprietary firmware (`vendor_a` is `erofs`):** Extract `wifi-nvram.bin`, `WIFI_CUSTOM`, `BT_Addr` read-only from `nvdata`, and `novatek_ts_fw_boe.bin`, `novatek_ts_fw_tm.bin`, `aw883xx_acf_*.bin`, `BT_FW.cfg`, `soc7_0_ram_*` from `vendor_a` inside `super` using `dmsetup` (read-only) + `fsck.erofs`.
+- **`seatd.service` fails with `Read-only file system`:** `ProtectSystem=strict` blocks binding `/run/seatd.sock` unless `ReadWritePaths=/run` is added in `/etc/systemd/system/seatd.service.d/vtbound.conf`.
+
+## KDE Plasma 6.8.4
+- **`plasmashell` segfaults on `labwc`:** Crashes in `KConfigGroup::config()` inside `Plasma::Corona::loadLayout()`. Run natively under **`kwin_wayland --drm --no-lockscreen --exit-with-session=plasmashell`** via `logind` on `tty1` (launching over SSH fails `logind` DRM master takeover).
+- **Bottom panel cut off:** `kwinoutputconfig.json` had `"scale": 2.3` **times** `QT_SCALE_FACTOR=1.5` = `3.45×`. Fix: remove `QT_SCALE_FACTOR` and set native integer Wayland `"scale": 2` (`1472×920` logical on `2944×1840`).
+- **Empty "All Applications" menu:** Because `kwin_wayland` is launched directly instead of `startplasma-wayland`, `XDG_MENU_PREFIX` was unset. Export `XDG_CURRENT_DESKTOP=KDE` and `XDG_MENU_PREFIX=plasma-` in `start-tablet-plasma` and run `XDG_MENU_PREFIX=plasma- kbuildsycoca6 --noincremental`.
+- **Laggy effects:** Disable multi-pass `blurEnabled=false` and `contrastEnabled=false` over `2944×1840` and set `AnimationDurationFactor=0.5`.
+- **Auto on-screen keyboard:** Install `plasma-keyboard 6.8.4-1` and set `[Input] TabletMode=auto` + `[Wayland] InputMethod=/usr/share/applications/org.kde.plasma.keyboard.desktop` + `VirtualKeyboardEnabled=true` in `kwinrc`.
+- **Battery applet:** `upower` works out of the box (`battery_mm8013`), but `org_kde_powerdevil` must be started inside the `dbus-run-session` alongside `kwin_wayland`.
+
+## Audio (Quad `aw88395` Speakers + Mic)
+- `buntos-bluetooth` failed until `bluez-utils` (`btmgmt`) was installed; `buntos-sound` failed until `alsa-utils` (`amixer`) was installed.
+- Speakers produced no sound without `buntos`'s ALSA UCM2 profile (`/usr/share/alsa/ucm2/conf.d/TB375FC/`) and WirePlumber config (`/usr/share/wireplumber/wireplumber.conf.d/50-buntos-tb375fc-volume.conf`).
+- **`pipewire-pulse` defunct bug:** Launching `pipewire`, `wireplumber`, and `pipewire-pulse` inside `start-tablet-plasma` collided with `systemd --user`'s enabled `pipewire.socket`/`pipewire-pulse.socket` (`Address already in use`). Let `systemd --user` manage PipeWire exclusively.
+- Default `Amp0–3 PCM Playback Volume` is `144/720` (`20%`); `/usr/local/sbin/speakers-unmute` raises them to `600/720` (`83%`).
+
+## GPU (`panthor` Mali-G615 MC6)
+- `90-buntos-tb375fc-gpu.conf` defaults to `soft_max_mhz=542` (coil-whine guard). Raised to `1400`.
+- `gpu-tune.service` raises `min_freq` from `265 MHz` → `542 MHz` and lowers `polling_interval` from `50 ms` → `10 ms` for instant boost ramp.
+- Native **Vulkan `1.4.363`** requires `vulkan-panfrost` (`panvk`) **plus** `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` in `/etc/environment` (Valhall v11 gate in Mesa 26.3.3).
+
+## Repositories & Apps
+- **CachyOS:** No official `aarch64` pacman repo exists. Ported safe sysctl (`99-cachyos-tablet.conf`), `kyber` UFS I/O scheduler, `noatime,compress=zstd:1`, `fstrim.timer`, and `makepkg.conf` (`-j8`, `-march=native -O3`, `!debug`).
+- **Steam Frame (`deckard`):** `https://steamdeck-packages.steamos.cloud/archlinux-deckard/archlinux/main/{core,extra}/os/aarch64/` are live (`HTTP 200`), but `core` ships `glibc 2.44` (vs Arch ARM `2.43`) and `extra` ships older `mesa 26.2.3` (vs Arch ARM `26.3.3`). Arch ARM's own `gamescope 3.17.4-1` and `gamemode 1.8.2-3` are newer/equal.
+- **`CachyOS/packageinstaller` (`cachyos-pi`):** Compiles cleanly on ARM64 Qt 6.12 / GCC 16 after changing `hasVulkanGpu()` in `src/graphics.cpp` to `return false;` (avoids `VkPhysicalDevice` vs `void*` lambda concept error with `std::ranges::any_of` and uses reliable Panfrost OpenGL). Passwordless Polkit granted via `/etc/polkit-1/rules.d/50-cachyos-pi.rules`.
+- **`paru v2.2.1`:** Compiles and installs cleanly via `makepkg -si`.
