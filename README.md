@@ -29,7 +29,7 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
 | Bluetooth | Working | `btmtkbeif` + `bluez`/`bluez-utils`/`bluedevil` (`hci0`) |
 | Speakers & Mic | Working | `TB375FC` quad `aw88395` amps (calibrated from `persist`, `Amp0–3 = 600/720`) + ALSA UCM2 + PipeWire |
 | Charging & USB-C Dock | Working | `mt6375-charger` / `upm6720` (`buntos-charge`) + `buntos-usb-host-watch` |
-| Desktop & Stores | Working | KDE Plasma `6.8.4` (`kwin_wayland`), `cachyos-pi` (built natively for `aarch64`), `paru v2.2.1`, Discover + Flathub, `gamescope 3.17.4`, `gamemode 1.8.2` |
+| Desktop & Stores | Working | KDE Plasma `6.8.4` (`kwin_wayland`), `cachyos-pi` (preinstalled app store, built natively for `aarch64`), `paru v2.2.1`, Flathub, `gamescope 3.17.4`, `gamemode 1.8.2` |
 
 ## Repository Layout
 
@@ -83,11 +83,11 @@ An open, community-driven **Arch Linux ARM (`aarch64`)** base for ARM tablets, h
    ```
 4. **Build `initramfs` & `boot-menu.img`** (with `keep-slot` disabled in `initramfs/init`, `buntos.autoreboot=30` removed, and `drm_client_lib.active=` changed to `xrm_client_lib.active=` in `dev.cmdline`).
 5. **Copy configs from `common/` and `devices/lenovo-tb373fu/configs/`**, enable `seatd`, `NetworkManager`, `buntos-gpu`, `buntos-display`, `buntos-wifi`, `buntos-bluetooth`, `bluetooth`, `buntos-sound`, `buntos-charge`, `buntos-usb-host-watch`, `gpu-tune`, and `fstrim.timer`.
-6. **Install desktop & gaming stack:**
+6. **Install desktop & gaming stack** (`cachyos-pi` is the preinstalled store, not Discover):
    ```bash
    pacman -S plasma-desktop plasma-workspace kwin plasma-keyboard plasma-pa plasma-nm \
      bluedevil bluez bluez-utils powerdevil upower alsa-utils pipewire-pulse wireplumber \
-     discover flatpak gamescope gamemode vulkan-panfrost vulkan-tools mesa-utils \
+     kscreen brightnessctl flatpak gamescope gamemode vulkan-panfrost vulkan-tools mesa-utils \
      firefox konsole dolphin spectacle okular ark gwenview
    ```
 7. **Install `paru` and build `CachyOS/packageinstaller` (`cachyos-pi`)** — see `FINDINGS.md` for the 1-line GCC 16 `src/graphics.cpp` patch.

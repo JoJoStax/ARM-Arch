@@ -1,0 +1,34 @@
+# Maintainer: JoJo (GeorgieDoes) <gkiliarakis@gmail.com>
+
+pkgname=arm-arch-gaming-meta
+pkgver=1.0.0
+pkgrel=1
+arch=(any)
+pkgdesc='ARM64 port of cachyos-gaming-meta: core gaming libraries and tools available on Arch Linux ARM'
+url='https://github.com/JoJoStax/ARM-Arch'
+license=('GPL-3.0-or-later')
+depends=(
+  alsa-plugins
+  giflib
+  glfw
+  gst-plugins-base-libs
+  libjpeg-turbo
+  libva
+  libxslt
+  mpg123
+  ocl-icd
+  openal
+  ttf-liberation
+  vulkan-icd-loader
+  vulkan-tools
+  winetricks
+)
+optdepends=(
+  'vulkan-panfrost: PanVK Vulkan 1.4 driver for Mali GPUs (TB373FU)'
+  'box64: run x86_64/i386 Linux binaries and Steam (AUR/local build)'
+  'fex-emu: alternative x86_64 emulator for ARM64 (AUR/local build)'
+  'mangohud: Vulkan/OpenGL overlay (AUR)'
+  'heroic-games-launcher: Epic/GOG/Amazon games launcher (AUR/AppImage)'
+  'umu-launcher: Unified Launcher for Windows Games (AUR)'
+  'protontricks: winetricks wrapper for Proton (AUR)'
+)

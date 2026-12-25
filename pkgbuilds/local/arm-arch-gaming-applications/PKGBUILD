@@ -1,0 +1,25 @@
+# Maintainer: JoJo (GeorgieDoes) <gkiliarakis@gmail.com>
+
+pkgname=arm-arch-gaming-applications
+pkgver=1.0.0
+pkgrel=1
+arch=(any)
+pkgdesc='ARM64 port of cachyos-gaming-applications: native gaming tools available on Arch Linux ARM'
+url='https://github.com/JoJoStax/ARM-Arch'
+license=('GPL-3.0-or-later')
+depends=(
+  arm-arch-gaming-meta
+  gamemode
+  gamescope
+  lutris
+  wqy-zenhei
+  xorg-fonts-misc
+)
+optdepends=(
+  'box64: required to run x86_64 Steam/games on ARM64 (AUR/local build)'
+  'fex-emu: alternative x86_64 emulator for ARM64 (AUR/local build)'
+  'mangohud: performance overlay (AUR)'
+  'goverlay: GUI for MangoHud (AUR)'
+  'heroic-games-launcher: Epic/GOG/Amazon launcher (AUR/AppImage)'
+  'faugus-launcher: lightweight Windows game launcher (AUR)'
+)
