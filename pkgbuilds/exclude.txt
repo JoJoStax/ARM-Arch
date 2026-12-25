@@ -19,3 +19,4 @@ lib32-             # x86 32-bit multilib packages (prefix match)
 
 # Handled separately / device-specific
 buntos-slot-keep   # explicitly forbidden on A/B tablets (breaks LK fallback)
+cachyos-hooks      # rebrands /etc/os-release and runs x86 initramfs/plymouth hooks
