@@ -2,7 +2,7 @@
 
 pkgname=arm-arch-gaming-meta
 pkgver=1.0.0
-pkgrel=1
+pkgrel=2
 arch=(any)
 pkgdesc='ARM64 port of cachyos-gaming-meta: core gaming libraries and tools available on Arch Linux ARM'
 url='https://github.com/JoJoStax/ARM-Arch'
@@ -21,9 +21,9 @@ depends=(
   ttf-liberation
   vulkan-icd-loader
   vulkan-tools
-  winetricks
 )
 optdepends=(
+  'winetricks: helper script for Wine/Proton prefixes (requires wine)'
   'vulkan-panfrost: PanVK Vulkan 1.4 driver for Mali GPUs (TB373FU)'
   'box64: run x86_64/i386 Linux binaries and Steam (AUR/local build)'
   'fex-emu: alternative x86_64 emulator for ARM64 (AUR/local build)'
