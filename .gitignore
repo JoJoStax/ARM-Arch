@@ -5,3 +5,5 @@
 __pycache__/
 pkgbuilds/work/
 pkgbuilds/out/
+pkgbuilds/local/*/pkg/
+pkgbuilds/local/*/src/
