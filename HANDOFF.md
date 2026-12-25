@@ -18,6 +18,7 @@ Everything below is the verified live state on the tablet as of **2026-12-25**.
 - **Bluetooth:** `btmtkbeif` + `bluez`/`bluez-utils`/`bluedevil`.
 - **Audio:** Quad `aw88395` speakers (`TB375FC` ALSA UCM2 + WirePlumber, `speakers-unmute` sets `Amp0–3 = 600/720`). PipeWire/WirePlumber/`pipewire-pulse` are managed by **`systemd --user` only** (do not double-launch in `start-tablet-plasma`).
 - **Desktop & Apps:** KDE Plasma `6.8.4` (`kwin_wayland`, `blurEnabled=false`, `contrastEnabled=false`, `AnimationDurationFactor=0.5`, `XDG_MENU_PREFIX=plasma-`, `org_kde_powerdevil`, `plasma-keyboard`), `cachyos-pi` (with passwordless Polkit rule), `paru v2.2.1`, Discover + Flathub, `gamescope 3.17.4`, `gamemode 1.8.2`, `firefox`, `konsole`, `dolphin`.
+- **x86/x86_64 Emulation:** `Box64 arm64 v0.4.5 1ae1ea7` built natively with `ARM_DYNAREC=ON` + `BOX32` enabled, installed to `/usr/local/bin/box64` with `/etc/binfmt.d/box64.conf` and `/etc/binfmt.d/box32.conf` active (`systemd-binfmt` restarted).
 - **Tuning:** `/etc/sysctl.d/99-cachyos-tablet.conf`, `kyber` I/O scheduler on `sdc`, `fstrim.timer`, `/etc/makepkg.conf` (`-j8`, `-march=native -O3`, `!debug`).
 
 ## Backups on Host PC (Do Not Delete)
@@ -26,7 +27,6 @@ Everything below is the verified live state on the tablet as of **2026-12-25**.
 - Never touch `nvram`, `nvdata`, `persist`, `protect1`, `protect2`, `lk_a`, `lk_b`, `vbmeta_a`, or `super`.
 
 ## Good Next Steps
-1. Commit `configs/etc/modules-load.d/usb-host.conf` and `HANDOFF.md` to `ARM-Arch`.
-2. Reorganize repo into `common/` + `devices/lenovo-tb373fu/` so contributors can add other ARM devices.
-3. Build `FEX-Emu` or `Box64` natively for running `x86_64` Steam + Proton on ARM64 Linux.
-4. Optional: enable `CONFIG_ZRAM` and `CONFIG_NET_SCH_CAKE` on the next kernel rebuild.
+1. Install `x86_64` Steam + test launching a lightweight game / Proton under `Box64` (or build `FEX-Emu` for comparison).
+2. Optional: enable `CONFIG_ZRAM` and `CONFIG_NET_SCH_CAKE` on the next kernel rebuild.
+3. Optional: test USB-C DisplayPort output (`card1-DP-1`) and VA-API VP9 decoder (`bsp/lenovo-tb375fc/vaapi/`).
