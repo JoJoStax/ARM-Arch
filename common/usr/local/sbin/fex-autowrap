@@ -1,0 +1,99 @@
+#!/bin/bash
+# fex-autowrap: Pacman PostTransaction hook to auto-wrap installed x86/x86_64
+# ELF binaries through /usr/bin/FEX (no binfmt_misc needed).
+# Works for cachyos-pi, paru, and pacman equally.
+
+set -u
+[ -x /usr/bin/FEX ] || exit 0
+
+wrap_elf() {
+    local target="$1"
+    [ -f "$target" ] && [ ! -L "$target" ] && [ -x "$target" ] || return 0
+    local real="${target}.fex-real"
+    local info
+    info=$(file -b "$target" 2>/dev/null || true)
+    case "$info" in
+        ELF*x86-64*|ELF*"Intel 80386"*|ELF*"Intel i386"*)
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+    # Move original ELF aside if not already moved
+    mv "$target" "$real" || return 0
+    cat > "$target" << WRAP
+#!/bin/bash
+# fex-autowrap
+export DISPLAY="\${DISPLAY:-:0}"
+export WAYLAND_DISPLAY="\${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+exec /usr/bin/FEX "$real" "\$@"
+WRAP
+    chmod 755 "$target"
+    echo "[fex-autowrap] Wrapped x86 binary: $target -> FEX $real"
+}
+
+wrap_shell_for_opt() {
+    local script="$1"
+    [ -f "$script" ] && [ ! -L "$script" ] && [ -x "$script" ] || return 0
+    grep -q "fex-autowrap\|/usr/bin/FEX" "$script" 2>/dev/null && return 0
+    local info
+    info=$(file -b "$script" 2>/dev/null || true)
+    case "$info" in
+        *"shell script"*|*"text executable"*) ;;
+        *) return 0 ;;
+    esac
+    local opt_bin
+    opt_bin=$(grep -oE "/opt/[A-Za-z0-9._+/-]+" "$script" | head -n 1 || true)
+    [ -n "$opt_bin" ] && [ -f "$opt_bin" ] || return 0
+    local oinfo
+    oinfo=$(file -b "$opt_bin" 2>/dev/null || true)
+    case "$oinfo" in
+        ELF*x86-64*|ELF*"Intel 80386"*|ELF*"Intel i386"*)
+            sed -i -E "s|(exec[[:space:]]+)(${opt_bin})|\1/usr/bin/FEX \2|" "$script"
+            sed -i "2i# fex-autowrap" "$script"
+            echo "[fex-autowrap] Wrapped shell launcher: $script -> FEX $opt_bin"
+            ;;
+    esac
+}
+
+# Read target paths passed by pacman NeedsTargets
+while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in
+        /usr/bin/steam|/usr/local/bin/steam*) continue ;;
+        usr/bin/*|usr/local/bin/*)
+            full="/$path"
+            wrap_elf "$full"
+            wrap_shell_for_opt "$full"
+            ;;
+        opt/*)
+            full="/$path"
+            case "$full" in
+                *.so|*.so.*) continue ;;
+                *.fex-real) continue ;;
+            esac
+            wrap_elf "$full"
+            ;;
+    esac
+done
+
+# Special safety check: keep /usr/bin/spotify wrapped if pacman upgraded it
+if [ -f /usr/bin/spotify ] && [ -f /opt/spotify/spotify ] && ! grep -q "/usr/bin/FEX" /usr/bin/spotify 2>/dev/null; then
+    cat > /usr/bin/spotify << 'SPOT'
+#!/bin/bash
+# fex-autowrap
+XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-~/.config}
+if [[ -f "${XDG_CONFIG_HOME}/spotify-flags.conf" ]]; then
+    mapfile -t SPOTIFY_USER_FLAGS <<< "$(grep -v "^#" "${XDG_CONFIG_HOME}/spotify-flags.conf")"
+fi
+export DISPLAY="${DISPLAY:-:0}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+exec /usr/bin/FEX /opt/spotify/spotify --no-sandbox --disable-gpu-sandbox "${SPOTIFY_USER_FLAGS[@]}" "$@"
+SPOT
+    chmod 755 /usr/bin/spotify
+    echo "[fex-autowrap] Re-applied Spotify FEX wrapper"
+fi

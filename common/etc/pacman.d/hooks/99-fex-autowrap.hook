@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/bin/*
+Target = usr/local/bin/*
+Target = opt/*
+
+[Action]
+Description = Auto-wrapping x86/x86_64 binaries for FEX-Emu...
+When = PostTransaction
+Exec = /usr/local/sbin/fex-autowrap
+NeedsTargets

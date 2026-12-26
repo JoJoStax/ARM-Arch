@@ -1,0 +1,11 @@
+[Unit]
+Description=Performance CPU governor for Dimensity 8300 big/prime cores & disable KSM overhead
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "for p in /sys/devices/system/cpu/cpufreq/policy4 /sys/devices/system/cpu/cpufreq/policy7; do [ -f $p/scaling_governor ] && echo performance > $p/scaling_governor; done; [ -f /sys/kernel/mm/ksm/run ] && echo 0 > /sys/kernel/mm/ksm/run; true"
+
+[Install]
+WantedBy=multi-user.target
