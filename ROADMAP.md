@@ -9,21 +9,23 @@
 - [ ] Test USB-C DisplayPort output (`card1-DP-1`) and VA-API VP9 hardware decode
 
 ## Phase 2 — x86_64 Compatibility & Valve Stack
-- [ ] Native `Box64` + `FEX-Emu` + `Proton` recipes for running x86_64 Linux/Windows games on `aarch64`
+- [x] Native `Box64 v0.4.5` (`BOX32`) + Steam client (`424 MB`) and `steamrt64` (`504 MB`) downloaded without `binfmt_misc`
+- [ ] Lightweight **`FEX-Emu`** + Ubuntu `x86`/`x86_64` RootFS (`FEXInterpreter` directly — zero `boot_b` changes required!) with **host thunk libraries** enabled so x86/x86_64 apps hit bare-metal **Mali-G615 Panfrost/PanVK** and **PipeWire** directly
+- [ ] Lightweight **`paru`/`AUR` helper for x86_64-only packages** running through FEX (extracting prebuilt x86_64 binaries/AppImages directly into `~/.local/opt/` without heavy containers)
 - [ ] Safe opt-in integration with Valve's Steam Frame (`deckard`) packages where compatible with Arch Linux ARM
 
-## Phase 3 — Future Bootable ISO / Disk Image Installer
-Goal: make installing **ARM-Arch** easy for newcomers without manual bring-up steps.
+## Phase 3 — Future Web Installer & Bootable Image
+Goal: make installing **ARM-Arch** effortless for newcomers without manual bring-up steps.
 
-- **Two target formats:**
-  1. **UEFI `aarch64` live/installer ISO** (for ARM laptops, SBCs, and VMs with UEFI/GRUB/systemd-boot).
-  2. **Android-style fastboot / `btrfs` image bundle** (for locked/LK tablets like `TB373FU` that use `boot.img` + `PARTLABEL=buntos` + `buntos-recovery` instead of UEFI).
-- **Planned installer features:**
+- **Preferred for Android/LK tablets — Browser Web Installer (WebUSB / WebFastboot, GrapheneOS-style):**
+  - Runs straight from Chromium/Edge/Brave with zero PC software install
+  - Detects connected device model, verifies SHA-256 checksums, flashes `boot_b` + `btrfs` rootfs image, and preserves Android `slot _a` + LK A/B fallback (never silently installs `buntos-slot-keep`)
+  - **No proprietary blobs bundled** — runs each device's `extract-firmware.sh` read-only from the user's own partitions on first boot
+- **For UEFI `aarch64` devices (laptops, SBCs, VMs):**
+  - Bootable UEFI `aarch64` live/installer ISO (`mkosi` or `archiso`)
+- **Shared installer features:**
   - Pre-configured KDE Plasma `6.8` + `plasma-keyboard` + `cachyos-pi` + `paru` + CachyOS-inspired tuning (`zram`, `sysctl`, `kyber`, `fstrim.timer`)
-  - Device overlay selector (`devices/<vendor>-<model>/`) applying only that device's systemd units, udev rules, display scaling, and firmware-extraction script
-  - **No proprietary blobs bundled** — runs each device's `extract-firmware.sh` read-only from the user's own partitions during install
-  - Preserves dual-boot and vendor A/B fallback safety by default (never silently installs `buntos-slot-keep`)
-- **Build tooling candidate:** `mkosi` or `archiso` (for UEFI `aarch64` ISOs) + `mkfs.btrfs --rootdir` image builder (for Android/LK tablets).
+  - Device overlay selector (`devices/<vendor>-<model>/`) applying only that device's systemd units, udev rules, display scaling, and firmware extraction script
 
 ## Phase 4 — Safe System & Kernel Upgrades + `deckard` Package Porting
 - **Normal `pacman -Syu` + KDE reboot notifications:** Keep `IgnorePkg = linux-aarch64 linux-firmware linux-firmware-*`, snapshot `/` read-only (`btrfs subvolume snapshot -r / /.snapshots/$(date +%F)`) before big upgrades, and let KDE notify when a reboot is needed.
