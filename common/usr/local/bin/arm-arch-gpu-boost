@@ -1,0 +1,28 @@
+#!/bin/sh
+# ARM-Arch Mali-G615 (panthor) devfreq helper
+# Usage: arm-arch-gpu-boost [max|auto|status]
+set -eu
+
+D=/sys/class/devfreq/13000000.gpu
+[ -d "$D" ] || { echo "GPU devfreq not found at $D" >&2; exit 1; }
+
+case "${1:-status}" in
+  max|perf|on)
+    echo userspace > "$D/governor"
+    echo 1400000000 > "$D/userspace/set_freq"
+    echo "GPU locked to 1400 MHz (userspace). Run 'arm-arch-gpu-boost auto' to restore."
+    ;;
+  auto|balanced|off)
+    echo simple_ondemand > "$D/governor"
+    echo 542000000 > "$D/min_freq"
+    echo 1400000000 > "$D/max_freq"
+    echo 10 > "$D/polling_interval"
+    echo "GPU restored to simple_ondemand (542-1400 MHz, 10ms poll)."
+    ;;
+  status|*)
+    echo "governor: $(cat "$D/governor")"
+    echo "cur_freq: $(cat "$D/cur_freq") Hz"
+    echo "min_freq: $(cat "$D/min_freq") Hz"
+    echo "max_freq: $(cat "$D/max_freq") Hz"
+    ;;
+esac
