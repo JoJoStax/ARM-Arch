@@ -1,0 +1,14 @@
+[Unit]
+Description=Enable 6 GiB zstd zram swap
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=swap.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "modprobe zram; echo zstd > /sys/block/zram0/comp_algorithm; echo 6G > /sys/block/zram0/disksize; mkswap /dev/zram0 >/dev/null; swapon -p 100 /dev/zram0"
+ExecStop=/bin/sh -c "swapoff /dev/zram0 2>/dev/null || true; echo 1 > /sys/block/zram0/reset 2>/dev/null || true"
+
+[Install]
+WantedBy=swap.target
