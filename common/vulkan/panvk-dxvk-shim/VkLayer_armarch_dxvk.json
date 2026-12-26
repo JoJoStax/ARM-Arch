@@ -1,0 +1,19 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_ARMARCH_panvk_dxvk_shim",
+    "type": "GLOBAL",
+    "library_path": "/usr/local/lib/libVkLayer_armarch_dxvk.so",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "ARM-Arch PanVK DXVK compat shim (advertises fillModeNonSolid, clamps polygonMode to FILL)",
+    "functions": {
+      "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion",
+      "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
+      "vkGetDeviceProcAddr": "vkGetDeviceProcAddr"
+    },
+    "disable_environment": {
+      "ARMARCH_DISABLE_PANVK_SHIM": "1"
+    }
+  }
+}

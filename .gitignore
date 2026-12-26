@@ -7,3 +7,4 @@ pkgbuilds/work/
 pkgbuilds/out/
 pkgbuilds/local/*/pkg/
 pkgbuilds/local/*/src/
+common/vulkan/panvk-dxvk-shim/*.so
