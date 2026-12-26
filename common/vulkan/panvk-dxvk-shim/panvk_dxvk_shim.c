@@ -33,6 +33,9 @@ typedef struct {
     PFN_vkGetPhysicalDeviceFeatures get_features;
     PFN_vkGetPhysicalDeviceFeatures2 get_features2;
     PFN_vkGetPhysicalDeviceFeatures2 get_features2_khr;
+    PFN_vkGetPhysicalDeviceFormatProperties get_fmt_props;
+    PFN_vkGetPhysicalDeviceFormatProperties2 get_fmt_props2;
+    PFN_vkGetPhysicalDeviceFormatProperties2 get_fmt_props2_khr;
 } InstEntry;
 
 typedef struct {
@@ -77,6 +80,9 @@ static void add_inst(void *obj, PFN_vkGetInstanceProcAddr gipa, VkInstance inst)
             g_inst[i].get_features = (PFN_vkGetPhysicalDeviceFeatures)gipa(inst, "vkGetPhysicalDeviceFeatures");
             g_inst[i].get_features2 = (PFN_vkGetPhysicalDeviceFeatures2)gipa(inst, "vkGetPhysicalDeviceFeatures2");
             g_inst[i].get_features2_khr = (PFN_vkGetPhysicalDeviceFeatures2)gipa(inst, "vkGetPhysicalDeviceFeatures2KHR");
+            g_inst[i].get_fmt_props = (PFN_vkGetPhysicalDeviceFormatProperties)gipa(inst, "vkGetPhysicalDeviceFormatProperties");
+            g_inst[i].get_fmt_props2 = (PFN_vkGetPhysicalDeviceFormatProperties2)gipa(inst, "vkGetPhysicalDeviceFormatProperties2");
+            g_inst[i].get_fmt_props2_khr = (PFN_vkGetPhysicalDeviceFormatProperties2)gipa(inst, "vkGetPhysicalDeviceFormatProperties2KHR");
             break;
         }
     }
@@ -196,6 +202,70 @@ static void VKAPI_CALL shim_GetPhysicalDeviceFeatures2KHR(
     if (fn) {
         fn(physicalDevice, pFeatures);
         if (pFeatures) pFeatures->features.fillModeNonSolid = VK_TRUE;
+    }
+}
+
+static VkFormat map_bc_to_astc(VkFormat format) {
+    switch (format) {
+        case VK_FORMAT_BC1_RGB_SRGB_BLOCK:
+        case VK_FORMAT_BC1_RGBA_SRGB_BLOCK:
+        case VK_FORMAT_BC2_SRGB_BLOCK:
+        case VK_FORMAT_BC3_SRGB_BLOCK:
+        case VK_FORMAT_BC7_SRGB_BLOCK:
+            return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+        case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
+        case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
+        case VK_FORMAT_BC2_UNORM_BLOCK:
+        case VK_FORMAT_BC3_UNORM_BLOCK:
+        case VK_FORMAT_BC4_UNORM_BLOCK:
+        case VK_FORMAT_BC4_SNORM_BLOCK:
+        case VK_FORMAT_BC5_UNORM_BLOCK:
+        case VK_FORMAT_BC5_SNORM_BLOCK:
+        case VK_FORMAT_BC6H_UFLOAT_BLOCK:
+        case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+        case VK_FORMAT_BC7_UNORM_BLOCK:
+            return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+        default:
+            return format;
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceFormatProperties(
+    VkPhysicalDevice physicalDevice,
+    VkFormat format,
+    VkFormatProperties *pFormatProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceFormatProperties fn = e ? e->get_fmt_props : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, map_bc_to_astc(format), pFormatProperties);
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceFormatProperties2(
+    VkPhysicalDevice physicalDevice,
+    VkFormat format,
+    VkFormatProperties2 *pFormatProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceFormatProperties2 fn = e ? e->get_fmt_props2 : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, map_bc_to_astc(format), pFormatProperties);
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceFormatProperties2KHR(
+    VkPhysicalDevice physicalDevice,
+    VkFormat format,
+    VkFormatProperties2 *pFormatProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceFormatProperties2 fn = e ? e->get_fmt_props2_khr : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, map_bc_to_astc(format), pFormatProperties);
     }
 }
 
@@ -339,6 +409,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
     if (!strcmp(pName, "vkGetPhysicalDeviceFeatures")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFeatures;
     if (!strcmp(pName, "vkGetPhysicalDeviceFeatures2")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFeatures2;
     if (!strcmp(pName, "vkGetPhysicalDeviceFeatures2KHR")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFeatures2KHR;
+    if (!strcmp(pName, "vkGetPhysicalDeviceFormatProperties")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFormatProperties;
+    if (!strcmp(pName, "vkGetPhysicalDeviceFormatProperties2")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFormatProperties2;
+    if (!strcmp(pName, "vkGetPhysicalDeviceFormatProperties2KHR")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceFormatProperties2KHR;
     pthread_mutex_lock(&g_lock);
     InstEntry *e = find_inst(instance);
     PFN_vkGetInstanceProcAddr gipa = e ? e->gipa : NULL;
