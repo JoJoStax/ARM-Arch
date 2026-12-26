@@ -1,0 +1,10 @@
+#!/bin/sh
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+export DISPLAY="${DISPLAY:-:0}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+STEAM_DIR="${STEAM_DIR:-$HOME/steam-arm64}"
+SRT="$STEAM_DIR/steamrtarm64/pv-runtime/steam-runtime-steamrt/steamrt3c_platform_3c.0.20261110.268876/files/lib/aarch64-linux-gnu"
+export LD_LIBRARY_PATH="$STEAM_DIR/steamrtarm64:$SRT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+cd "$STEAM_DIR"
+exec "$STEAM_DIR/steamrtarm64/steam" -noverifyfiles "$@"
