@@ -5,6 +5,13 @@ export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 STEAM_DIR="${STEAM_DIR:-$HOME/steam-arm64}"
 SRT="$STEAM_DIR/steamrtarm64/pv-runtime/steam-runtime-steamrt/steamrt3c_platform_3c.0.20261110.268876/files/lib/aarch64-linux-gnu"
-export LD_LIBRARY_PATH="$STEAM_DIR/steamrtarm64:$SRT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+COMPAT="$STEAM_DIR/compat-libs"
+if [ ! -d "$COMPAT" ] && [ -d "$SRT" ]; then
+  mkdir -p "$COMPAT"
+  for lib in libgtk-x11-2.0.so.0 libgdk-x11-2.0.so.0 libibus-1.0.so.5; do
+    ln -sf "$SRT/$lib" "$COMPAT/$lib" 2>/dev/null || true
+  done
+fi
+export LD_LIBRARY_PATH="$STEAM_DIR/steamrtarm64:$COMPAT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd "$STEAM_DIR"
 exec "$STEAM_DIR/steamrtarm64/steam" -noverifyfiles "$@"
