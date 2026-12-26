@@ -27,6 +27,7 @@ wrap_elf() {
 export DISPLAY="\${DISPLAY:-:0}"
 export WAYLAND_DISPLAY="\${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
 export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
 exec /usr/bin/FEX "$real" "\$@"
 WRAP
@@ -91,6 +92,7 @@ fi
 export DISPLAY="${DISPLAY:-:0}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
 export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
 exec /usr/bin/FEX /opt/spotify/spotify --no-sandbox --disable-gpu-sandbox "${SPOTIFY_USER_FLAGS[@]}" "$@"
 SPOT
