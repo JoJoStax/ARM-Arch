@@ -49,24 +49,28 @@ makedepends=(
 options=('!debug' '!lto')
 
 _mesa_commit='3d8cf514edb55209111fbda3dbc6d6cb48717af0'
-_patch_repo='https://github.com/zenithblue-oss/panvk-kbase-android.git'
 _patch_commit='aaf77dc'
 
 source=(
-  "mesa::git+https://gitlab.freedesktop.org/mesa/mesa.git#commit=${_mesa_commit}"
-  "panvk-patches::git+${_patch_repo}"
+  "mesa-${_mesa_commit}.tar.gz::https://gitlab.freedesktop.org/mesa/mesa/-/archive/${_mesa_commit}/mesa-${_mesa_commit}.tar.gz"
+  "panvk-patches-${_patch_commit}.tar.gz::https://github.com/zenithblue-oss/panvk-kbase-android/archive/${_patch_commit}.tar.gz"
 )
 sha256sums=('SKIP' 'SKIP')
 
 prepare() {
-  cd "${srcdir}/mesa"
-  git reset --hard "${_mesa_commit}"
-  git clean -fd
+  local mesa_dir="${srcdir}/mesa-${_mesa_commit}"
+  local patch_root
+  patch_root="$(find "${srcdir}" -maxdepth 1 -type d -name 'panvk-kbase-android-*' | head -n 1)"
+  local pdir="${patch_root}/patches/mesa-27"
 
-  local pdir="${srcdir}/panvk-patches/patches/mesa-27"
   if [ ! -d "${pdir}" ]; then
-    echo "ERROR: patches/mesa-27 not found in panvk-patches" >&2
+    echo "ERROR: patches/mesa-27 not found in ${patch_root}" >&2
     return 1
+  fi
+
+  cd "${mesa_dir}"
+  if [ ! -d .git ]; then
+    git init -q
   fi
 
   local applied=0
@@ -80,11 +84,12 @@ prepare() {
 }
 
 build() {
+  local mesa_dir="${srcdir}/mesa-${_mesa_commit}"
   local cpu_flags='-O3 -mcpu=cortex-a715'
   # Compile both panthor and kbase KMDs so kbase helper symbols link cleanly;
   # on Linux panthor, panvk_enumerate_physical_devices() opens /dev/dri/renderD*
   # via panthor_kmod_ops first and skips missing /dev/mali* nodes.
-  meson setup "${srcdir}/build" "${srcdir}/mesa" \
+  meson setup "${srcdir}/build" "${mesa_dir}" \
     --prefix=/opt/arm-arch-panvk \
     -Dbuildtype=release \
     -Dplatforms=wayland,x11 \
