@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# ARM-Arch thermal-aware CPU & Mali-G615 GPU performance manager
+# Replaces static 24/7 performance locking with:
+#   - Fast-ramp schedutil on idle/desktop (low heat, good battery)
+#   - Auto-detected gaming boost (big/prime cores + 1400 MHz Mali-G615)
+#   - Thermal hysteresis guard (steps down before hardware throttle cliffs)
+#
+# Usage:
+#   arm-arch-perf daemon     # run continuous monitor (systemd service)
+#   arm-arch-perf auto       # apply balanced/desktop tuning once
+#   arm-arch-perf gaming     # apply gaming boost once
+#   arm-arch-perf status     # print CPU governors, GPU freq, thermal & sched_ext state
+set -euo pipefail
+
+# Defaults (override in /etc/default/arm-arch-perf)
+GPU_DEVFREQ="${GPU_DEVFREQ:-/sys/class/devfreq/13000000.gpu}"
+GPU_MIN_HZ="${GPU_MIN_HZ:-542000000}"
+GPU_MAX_HZ="${GPU_MAX_HZ:-1400000000}"
+GPU_THERMAL_CAP_HZ="${GPU_THERMAL_CAP_HZ:-1100000000}"
+GPU_POLL_MS="${GPU_POLL_MS:-10}"
+BIG_POLICIES="${BIG_POLICIES:-policy4 policy7}"
+LITTLE_POLICIES="${LITTLE_POLICIES:-policy0}"
+SCHEDUTIL_RATE_US="${SCHEDUTIL_RATE_US:-500}"
+THERMAL_HIGH_MC="${THERMAL_HIGH_MC:-82000}"   # 82.0 C -> step down
+THERMAL_LOW_MC="${THERMAL_LOW_MC:-72000}"     # 72.0 C -> allow boost again
+POLL_INTERVAL_SEC="${POLL_INTERVAL_SEC:-2}"
+GAME_PROC_REGEX="${GAME_PROC_REGEX:-gamescope|wine64-preloader|deadlock\.exe|FEXInterpreter}"
+
+# shellcheck source=/dev/null
+[ -f /etc/default/arm-arch-perf ] && source /etc/default/arm-arch-perf
+
+write_sysfs() {
+  local val="$1" path="$2"
+  [ -w "$path" ] && printf '%s' "$val" > "$path" 2>/dev/null || true
+}
+
+tune_schedutil_policy() {
+  local p="$1"
+  local dir="/sys/devices/system/cpu/cpufreq/$p"
+  [ -d "$dir" ] || return 0
+  write_sysfs "schedutil" "$dir/scaling_governor"
+  write_sysfs "$SCHEDUTIL_RATE_US" "$dir/schedutil/rate_limit_us"
+  write_sysfs "$SCHEDUTIL_RATE_US" "$dir/schedutil/up_rate_limit_us"
+  write_sysfs "2000" "$dir/schedutil/down_rate_limit_us"
+}
+
+apply_balanced() {
+  local p
+  for p in $LITTLE_POLICIES $BIG_POLICIES; do
+    tune_schedutil_policy "$p"
+  done
+  write_sysfs "0" "/sys/kernel/mm/ksm/run"
+  if [ -d "$GPU_DEVFREQ" ]; then
+    write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
+    write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
+    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/max_freq"
+    write_sysfs "$GPU_POLL_MS" "$GPU_DEVFREQ/polling_interval"
+    write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
+  fi
+}
+
+apply_gaming() {
+  local p
+  for p in $LITTLE_POLICIES; do
+    tune_schedutil_policy "$p"
+  done
+  for p in $BIG_POLICIES; do
+    write_sysfs "performance" "/sys/devices/system/cpu/cpufreq/$p/scaling_governor"
+  done
+  write_sysfs "0" "/sys/kernel/mm/ksm/run"
+  if [ -d "$GPU_DEVFREQ" ]; then
+    write_sysfs "userspace" "$GPU_DEVFREQ/governor"
+    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
+    write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
+  fi
+}
+
+apply_thermal_guard() {
+  local p
+  for p in $LITTLE_POLICIES $BIG_POLICIES; do
+    tune_schedutil_policy "$p"
+  done
+  if [ -d "$GPU_DEVFREQ" ]; then
+    write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
+    write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
+    write_sysfs "$GPU_THERMAL_CAP_HZ" "$GPU_DEVFREQ/max_freq"
+    write_sysfs "$GPU_POLL_MS" "$GPU_DEVFREQ/polling_interval"
+  fi
+}
+
+max_soc_temp_mc() {
+  local max=0 z t type
+  for z in /sys/class/thermal/thermal_zone*; do
+    [ -r "$z/temp" ] || continue
+    type=""
+    [ -r "$z/type" ] && type="$(cat "$z/type" 2>/dev/null || true)"
+    # Skip battery/charger/skin zones if clearly labeled; track CPU/GPU/SoC zones
+    case "$type" in
+      *batt*|*chg*|*usb*|*pmic*) continue ;;
+    esac
+    t="$(cat "$z/temp" 2>/dev/null || echo 0)"
+    if [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$max" ]; then
+      max="$t"
+    fi
+  done
+  echo "$max"
+}
+
+game_active() {
+  pgrep -f "$GAME_PROC_REGEX" >/dev/null 2>&1
+}
+
+print_status() {
+  local p dir gov cur
+  echo "=== CPU Policies ==="
+  for dir in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ -d "$dir" ] || continue
+    p="$(basename "$dir")"
+    gov="$(cat "$dir/scaling_governor" 2>/dev/null || echo '?')"
+    cur="$(cat "$dir/scaling_cur_freq" 2>/dev/null || echo 0)"
+    printf "  %-8s governor=%-15s cur=%d MHz\n" "$p" "$gov" "$((cur / 1000))"
+  done
+  echo "=== GPU ($GPU_DEVFREQ) ==="
+  if [ -d "$GPU_DEVFREQ" ]; then
+    echo "  governor: $(cat "$GPU_DEVFREQ/governor" 2>/dev/null || echo '?')"
+    echo "  cur_freq: $(($(cat "$GPU_DEVFREQ/cur_freq" 2>/dev/null || echo 0) / 1000000)) MHz"
+    echo "  min/max:  $(($(cat "$GPU_DEVFREQ/min_freq" 2>/dev/null || echo 0) / 1000000))–$(($(cat "$GPU_DEVFREQ/max_freq" 2>/dev/null || echo 0) / 1000000)) MHz"
+    echo "  soft_max: $(cat /sys/module/panthor/parameters/soft_max_mhz 2>/dev/null || echo '?') MHz"
+  else
+    echo "  not found"
+  fi
+  echo "=== Thermal & Scheduler ==="
+  echo "  max_soc_temp: $(awk "BEGIN {printf \"%.1f C\", $(max_soc_temp_mc)/1000}")"
+  if [ -r /sys/kernel/sched_ext/state ]; then
+    echo "  sched_ext: $(cat /sys/kernel/sched_ext/state) ($(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || echo none))"
+  else
+    echo "  sched_ext: unavailable (CONFIG_SCHED_CLASS_EXT not enabled)"
+  fi
+  echo "  game_active: $(game_active && echo yes || echo no)"
+}
+
+run_daemon() {
+  local state="init"
+  local temp_mc=0
+  local throttled=0
+  trap 'apply_balanced; exit 0' INT TERM
+
+  apply_balanced
+  state="balanced"
+
+  while true; do
+    temp_mc="$(max_soc_temp_mc)"
+    if [ "$throttled" -eq 0 ] && [ "$temp_mc" -ge "$THERMAL_HIGH_MC" ]; then
+      throttled=1
+      if [ "$state" != "thermal" ]; then
+        apply_thermal_guard
+        state="thermal"
+      fi
+    elif [ "$throttled" -eq 1 ] && [ "$temp_mc" -le "$THERMAL_LOW_MC" ]; then
+      throttled=0
+    fi
+
+    if [ "$throttled" -eq 0 ]; then
+      if game_active; then
+        if [ "$state" != "gaming" ]; then
+          apply_gaming
+          state="gaming"
+        fi
+      else
+        if [ "$state" != "balanced" ]; then
+          apply_balanced
+          state="balanced"
+        fi
+      fi
+    fi
+
+    sleep "$POLL_INTERVAL_SEC"
+  done
+}
+
+case "${1:-status}" in
+  daemon) run_daemon ;;
+  auto|balanced) apply_balanced ;;
+  gaming|boost|max) apply_gaming ;;
+  thermal) apply_thermal_guard ;;
+  status) print_status ;;
+  *)
+    echo "Usage: $0 [daemon|auto|gaming|thermal|status]" >&2
+    exit 1
+    ;;
+esac

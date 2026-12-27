@@ -1,0 +1,17 @@
+# ARM-Arch ananicy-cpp rules (inspired by CachyOS ananicy-rules)
+# Prioritizes Wayland compositor, audio, gamescope, and ARM64EC/FEX game processes
+# while keeping background web helpers and shader compilers from causing frame-time spikes.
+
+{"name": "kwin_wayland", "type": "LowLatency_RT"}
+{"name": "pipewire", "type": "LowLatency_RT"}
+{"name": "pipewire-pulse", "type": "LowLatency_RT"}
+{"name": "wireplumber", "type": "LowLatency_RT"}
+{"name": "gamescope", "type": "Game"}
+{"name": "FEX", "type": "Game"}
+{"name": "FEXInterpreter", "type": "Game"}
+{"name": "FEXServer", "type": "LowLatency_RT"}
+{"name": "wine64-preloader", "type": "Game"}
+{"name": "wineserver", "type": "LowLatency_RT"}
+{"name": "deadlock.exe", "type": "Game"}
+{"name": "steamwebhelper", "type": "BG_CPUIO"}
+{"name": "fossilize_replay", "type": "BG_CPUIO"}

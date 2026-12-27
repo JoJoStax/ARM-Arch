@@ -1,0 +1,12 @@
+[Unit]
+Description=ARM-Arch thermal-aware CPU/GPU performance manager (Dimensity 8300 + Mali-G615)
+After=multi-user.target gpu-tune.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/arm-arch-perf daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,135 @@
+# Maintainer: JoJo (GeorgieDoes) <gkiliarakis@gmail.com>
+#
+# Experimental side-by-side Mesa 27.0.0-devel PanVK (Valhall v11 / Mali-G615)
+# built for Linux mainline `panthor` (glibc aarch64) using the MIT-licensed
+# Mali v11 CSF, GPU-compute BC1-BC7 transcoder, gpu_prerast (GS/tess/fillMode),
+# D3D12 FL 12_1, and memory-trim patch stack from zenithblue-oss/panvk-kbase-android.
+#
+# Installed side-by-side under /opt/arm-arch-panvk so stock Arch ARM mesa /
+# kwin_wayland is never touched. Launch games with:
+#   arm-arch-panvk <command>
+
+pkgname=mesa-panvk-armarch
+pkgver=27.0.0.r0.3d8cf514e
+pkgrel=1
+pkgdesc='Side-by-side Mesa 27.0 PanVK (panthor) with Mali-G615 v11 BC-compute, gpu_prerast, and memory optimizations'
+arch=('aarch64')
+url='https://github.com/JoJoStax/ARM-Arch'
+license=('MIT')
+depends=(
+  'glibc'
+  'libdrm'
+  'libx11'
+  'libxcb'
+  'libxshmfence'
+  'wayland'
+  'zlib'
+  'zstd'
+)
+makedepends=(
+  'bison'
+  'clang'
+  'cmake'
+  'flex'
+  'git'
+  'glslang'
+  'libclc'
+  'libxrandr'
+  'llvm'
+  'meson'
+  'ninja'
+  'python-mako'
+  'python-packaging'
+  'python-pyaml'
+  'spirv-llvm-translator'
+  'spirv-tools'
+  'wayland-protocols'
+  'xorgproto'
+)
+options=('!debug' '!lto')
+
+_mesa_commit='3d8cf514edb55209111fbda3dbc6d6cb48717af0'
+_patch_repo='https://github.com/zenithblue-oss/panvk-kbase-android.git'
+_patch_commit='aaf77dc'
+
+source=(
+  "mesa::git+https://gitlab.freedesktop.org/mesa/mesa.git#commit=${_mesa_commit}"
+  "panvk-patches::git+${_patch_repo}"
+)
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+  cd "${srcdir}/mesa"
+  git reset --hard "${_mesa_commit}"
+  git clean -fd
+
+  local pdir="${srcdir}/panvk-patches/patches/mesa-27"
+  if [ ! -d "${pdir}" ]; then
+    echo "ERROR: patches/mesa-27 not found in panvk-patches" >&2
+    return 1
+  fi
+
+  local applied=0
+  for p in "${pdir}"/*.patch; do
+    [ -e "${p}" ] || continue
+    echo "==> Applying $(basename "${p}")"
+    git apply --recount "${p}"
+    applied=$((applied + 1))
+  done
+  echo "==> Applied ${applied} Mesa 27 PanVK patches cleanly."
+}
+
+build() {
+  local cpu_flags='-O3 -mcpu=cortex-a715'
+  # Compile both panthor and kbase KMDs so kbase helper symbols link cleanly;
+  # on Linux panthor, panvk_enumerate_physical_devices() opens /dev/dri/renderD*
+  # via panthor_kmod_ops first and skips missing /dev/mali* nodes.
+  meson setup "${srcdir}/build" "${srcdir}/mesa" \
+    --prefix=/opt/arm-arch-panvk \
+    -Dbuildtype=release \
+    -Dplatforms=wayland,x11 \
+    -Dgallium-drivers= \
+    -Dvulkan-drivers=panfrost \
+    -Dpanfrost-kmds=panthor,kbase \
+    -Degl=disabled \
+    -Dgles1=disabled \
+    -Dgles2=disabled \
+    -Dopengl=false \
+    -Dglx=disabled \
+    -Dgbm=disabled \
+    -Dllvm=enabled \
+    -Dshared-llvm=enabled \
+    -Dzstd=enabled \
+    -Dlibunwind=disabled \
+    -Dc_args="${cpu_flags}" \
+    -Dcpp_args="${cpu_flags}"
+
+  ninja -C "${srcdir}/build" -j"${ARM_ARCH_JOBS:-4}"
+}
+
+package() {
+  DESTDIR="${pkgdir}" ninja -C "${srcdir}/build" install
+
+  # Rewrite ICD manifest to point explicitly at the side-by-side .so
+  local icd_dir="${pkgdir}/opt/arm-arch-panvk/share/vulkan/icd.d"
+  mkdir -p "${icd_dir}"
+  cat > "${icd_dir}/panfrost_armarch_icd.json" <<'EOF'
+{
+  "file_format_version": "1.0.0",
+  "ICD": {
+    "api_version": "1.4.363",
+    "library_path": "/opt/arm-arch-panvk/lib/libvulkan_panfrost.so"
+  }
+}
+EOF
+
+  # Convenience wrapper to opt a single app/game into the side-by-side driver
+  install -Dm755 /dev/stdin "${pkgdir}/usr/local/bin/arm-arch-panvk" <<'EOF'
+#!/bin/sh
+# Run a command with ARM-Arch's side-by-side Mesa 27.0 PanVK (panthor) driver.
+export VK_ICD_FILENAMES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
+export VK_DRIVER_FILES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+exec "$@"
+EOF
+}
