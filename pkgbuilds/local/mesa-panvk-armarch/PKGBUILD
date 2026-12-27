@@ -153,6 +153,7 @@ EOF
   install -Dm755 /dev/stdin "${pkgdir}/usr/local/bin/arm-arch-panvk" <<'EOF'
 #!/bin/sh
 # Run a command with ARM-Arch's side-by-side Mesa 27.0 PanVK (panthor) driver.
+export PRESSURE_VESSEL_FILESYSTEMS_RO="${PRESSURE_VESSEL_FILESYSTEMS_RO:+${PRESSURE_VESSEL_FILESYSTEMS_RO}:}/opt/arm-arch-panvk"
 export VK_ICD_FILENAMES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
 export VK_DRIVER_FILES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
 export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
