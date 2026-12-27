@@ -1,5 +1,14 @@
 #!/bin/sh
 export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+# Auto-enable ARM-Arch side-by-side Mesa 27.0 PanVK (Mali-G615 v11) for Steam & games
+# without touching kwin_wayland. Set ARMARCH_STOCK_PANVK=1 to fall back to stock Mesa.
+if [ "${ARMARCH_STOCK_PANVK:-0}" != "1" ] && [ -f /opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json ]; then
+  export PRESSURE_VESSEL_FILESYSTEMS_RO="${PRESSURE_VESSEL_FILESYSTEMS_RO:+${PRESSURE_VESSEL_FILESYSTEMS_RO}:}/opt/arm-arch-panvk"
+  export VK_ICD_FILENAMES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
+  export VK_DRIVER_FILES="/opt/arm-arch-panvk/share/vulkan/icd.d/panfrost_armarch_icd.json"
+fi
+export PROTON_USE_XALIA="${PROTON_USE_XALIA:-0}"
+export PROTON_ENABLE_NTSYNC="${PROTON_ENABLE_NTSYNC:-1}"
 export DISPLAY="${DISPLAY:-:0}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
