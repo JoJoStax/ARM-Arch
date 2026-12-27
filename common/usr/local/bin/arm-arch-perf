@@ -69,9 +69,11 @@ apply_gaming() {
   done
   write_sysfs "0" "/sys/kernel/mm/ksm/run"
   if [ -d "$GPU_DEVFREQ" ]; then
+    write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
+    write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
+    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/max_freq"
     write_sysfs "userspace" "$GPU_DEVFREQ/governor"
     write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
-    write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
   fi
 }
 
