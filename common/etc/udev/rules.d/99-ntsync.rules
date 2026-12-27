@@ -1,0 +1,2 @@
+# Allow non-root Proton / Wine processes to open /dev/ntsync
+KERNEL=="ntsync", MODE="0666"

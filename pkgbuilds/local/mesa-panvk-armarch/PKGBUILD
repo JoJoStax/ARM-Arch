@@ -41,6 +41,7 @@ makedepends=(
   'python-mako'
   'python-packaging'
   'python-yaml'
+  'rust-bindgen'
   'spirv-llvm-translator'
   'spirv-tools'
   'wayland-protocols'
@@ -81,6 +82,26 @@ prepare() {
     applied=$((applied + 1))
   done
   echo "==> Applied ${applied} Mesa 27 PanVK patches cleanly."
+
+  # Work around rust-bindgen 0.73 emitting opaque size_t for fwrite in kraid/decode.rs
+  python3 - "${mesa_dir}/src/panfrost/compiler/kraid/decode.rs" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = """        let size = buf.len().try_into().unwrap();
+        let nwritten = unsafe {
+            fwrite(buf.as_ptr() as *const std::ffi::c_void, 1, size, self.0)
+        };"""
+new = """        unsafe extern "C" {
+            #[link_name = "fwrite"]
+            fn libc_fwrite(ptr: *const std::ffi::c_void, size: usize, nmemb: usize, stream: *mut FILE) -> usize;
+        }
+        let nwritten = unsafe {
+            libc_fwrite(buf.as_ptr() as *const std::ffi::c_void, 1, buf.len(), self.0)
+        };"""
+if old in s:
+    open(p, "w").write(s.replace(old, new, 1))
+PY
 }
 
 build() {
