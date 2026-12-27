@@ -24,7 +24,8 @@ Everything below is the verified live state on the tablet as of **2026-12-26**.
 - **DXVK Fork (`JoJoStax/panDXVK`):**
   - Fork of [`isygold/panDXVK`](https://github.com/isygold/panDXVK) at [`https://github.com/JoJoStax/panDXVK`](https://github.com/JoJoStax/panDXVK)
   - Fix commit: **`9d4b975`** (*preserve mutable UNORM/SRGB view families in `src/d3d11/d3d11_texture.cpp` and remap BC → ASTC 4×4 in `CheckViewCompatibility()` + `GetFormatSupportFlags()`*)
-  - CI build (x64 + x32, `ASTC spec gate` green): [Run #52021503216](https://github.com/JoJoStax/panDXVK/actions/runs/52021503216)
+  - Perf commit: **`9436023`** (*persistent BC→ASTC worker thread pool + sharded FNV-1a ASTC 4×4 disk cache in `src/util/util_bc_to_astc.h`*)
+  - CI builds (x64 + x32, `ASTC spec gate` green): [Run #52021503216](https://github.com/JoJoStax/panDXVK/actions/runs/52021503216) (`9d4b975`), [Run #52023326532](https://github.com/JoJoStax/panDXVK/actions/runs/52023326532) (`9436023`)
   - Installed globally at **`/usr/local/share/arm-arch/pandxvk/{x64,x32}/`** and into **`Proton 11.0 (ARM64)/files/lib/wine/dxvk/{x86_64,i386}-windows/`** (`*.orig` backups kept), plus `Deadlock/game/bin/win64/` (so `WINEDLLOVERRIDES="d3d11,dxgi,d3d10core,d3d9=n,b"` loads patched `x64` `panDXVK` instead of Proton's stock `aarch64-windows` DXVK).
 - **Vulkan Implicit Layer (`common/vulkan/panvk-dxvk-shim/`):**
   - Commit **`f004074`**: Strictly **opt-in** via `ARMARCH_ENABLE_PANVK_SHIM=1` (NEVER enable globally — prevents `kwin_wayland` reboot recursion crash).
