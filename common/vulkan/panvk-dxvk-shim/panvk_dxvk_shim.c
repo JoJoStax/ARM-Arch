@@ -338,7 +338,7 @@ static VkDeviceSize max_vram_bytes(void) {
     return (VkDeviceSize)mb * 1024ULL * 1024ULL;
 }
 
-static void clamp_memory_heaps(VkPhysicalDeviceMemoryProperties *props) {
+static void clamp_memory_heaps(VkPhysicalDeviceMemoryProperties *props, void *pNext) {
     if (!props) return;
     VkDeviceSize cap = max_vram_bytes();
     if (cap == 0) return;
@@ -347,6 +347,20 @@ static void clamp_memory_heaps(VkPhysicalDeviceMemoryProperties *props) {
             props->memoryHeaps[i].size > cap) {
             props->memoryHeaps[i].size = cap;
         }
+    }
+    VkBaseOutStructure *p = (VkBaseOutStructure *)pNext;
+    while (p) {
+        if (p->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT) {
+            VkPhysicalDeviceMemoryBudgetPropertiesEXT *b =
+                (VkPhysicalDeviceMemoryBudgetPropertiesEXT *)p;
+            for (uint32_t i = 0; i < props->memoryHeapCount; i++) {
+                if ((props->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) &&
+                    b->heapBudget[i] > cap) {
+                    b->heapBudget[i] = cap;
+                }
+            }
+        }
+        p = p->pNext;
     }
 }
 
@@ -359,7 +373,7 @@ static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties(
     pthread_mutex_unlock(&g_lock);
     if (fn) {
         fn(physicalDevice, pMemoryProperties);
-        clamp_memory_heaps(pMemoryProperties);
+        clamp_memory_heaps(pMemoryProperties, NULL);
     }
 }
 
@@ -372,7 +386,9 @@ static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties2(
     pthread_mutex_unlock(&g_lock);
     if (fn) {
         fn(physicalDevice, pMemoryProperties);
-        if (pMemoryProperties) clamp_memory_heaps(&pMemoryProperties->memoryProperties);
+        if (pMemoryProperties) {
+            clamp_memory_heaps(&pMemoryProperties->memoryProperties, pMemoryProperties->pNext);
+        }
     }
 }
 
@@ -385,7 +401,9 @@ static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties2KHR(
     pthread_mutex_unlock(&g_lock);
     if (fn) {
         fn(physicalDevice, pMemoryProperties);
-        if (pMemoryProperties) clamp_memory_heaps(&pMemoryProperties->memoryProperties);
+        if (pMemoryProperties) {
+            clamp_memory_heaps(&pMemoryProperties->memoryProperties, pMemoryProperties->pNext);
+        }
     }
 }
 
