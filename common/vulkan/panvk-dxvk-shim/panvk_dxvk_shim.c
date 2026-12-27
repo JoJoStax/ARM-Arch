@@ -39,6 +39,9 @@ typedef struct {
     PFN_vkGetPhysicalDeviceImageFormatProperties get_img_fmt_props;
     PFN_vkGetPhysicalDeviceImageFormatProperties2 get_img_fmt_props2;
     PFN_vkGetPhysicalDeviceImageFormatProperties2 get_img_fmt_props2_khr;
+    PFN_vkGetPhysicalDeviceMemoryProperties get_mem_props;
+    PFN_vkGetPhysicalDeviceMemoryProperties2 get_mem_props2;
+    PFN_vkGetPhysicalDeviceMemoryProperties2 get_mem_props2_khr;
 } InstEntry;
 
 typedef struct {
@@ -89,6 +92,9 @@ static void add_inst(void *obj, PFN_vkGetInstanceProcAddr gipa, VkInstance inst)
             g_inst[i].get_img_fmt_props = (PFN_vkGetPhysicalDeviceImageFormatProperties)gipa(inst, "vkGetPhysicalDeviceImageFormatProperties");
             g_inst[i].get_img_fmt_props2 = (PFN_vkGetPhysicalDeviceImageFormatProperties2)gipa(inst, "vkGetPhysicalDeviceImageFormatProperties2");
             g_inst[i].get_img_fmt_props2_khr = (PFN_vkGetPhysicalDeviceImageFormatProperties2)gipa(inst, "vkGetPhysicalDeviceImageFormatProperties2KHR");
+            g_inst[i].get_mem_props = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(inst, "vkGetPhysicalDeviceMemoryProperties");
+            g_inst[i].get_mem_props2 = (PFN_vkGetPhysicalDeviceMemoryProperties2)gipa(inst, "vkGetPhysicalDeviceMemoryProperties2");
+            g_inst[i].get_mem_props2_khr = (PFN_vkGetPhysicalDeviceMemoryProperties2)gipa(inst, "vkGetPhysicalDeviceMemoryProperties2KHR");
             break;
         }
     }
@@ -324,6 +330,65 @@ static VkResult VKAPI_CALL shim_GetPhysicalDeviceImageFormatProperties2(
     return fn(physicalDevice, &info, pImageFormatProperties);
 }
 
+static VkDeviceSize max_vram_bytes(void) {
+    const char *v = getenv("ARMARCH_MAX_VRAM_MB");
+    if (!v || !v[0]) return 0;
+    long mb = strtol(v, NULL, 10);
+    if (mb <= 0) return 0;
+    return (VkDeviceSize)mb * 1024ULL * 1024ULL;
+}
+
+static void clamp_memory_heaps(VkPhysicalDeviceMemoryProperties *props) {
+    if (!props) return;
+    VkDeviceSize cap = max_vram_bytes();
+    if (cap == 0) return;
+    for (uint32_t i = 0; i < props->memoryHeapCount; i++) {
+        if ((props->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) &&
+            props->memoryHeaps[i].size > cap) {
+            props->memoryHeaps[i].size = cap;
+        }
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties(
+    VkPhysicalDevice physicalDevice,
+    VkPhysicalDeviceMemoryProperties *pMemoryProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceMemoryProperties fn = e ? e->get_mem_props : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, pMemoryProperties);
+        clamp_memory_heaps(pMemoryProperties);
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties2(
+    VkPhysicalDevice physicalDevice,
+    VkPhysicalDeviceMemoryProperties2 *pMemoryProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceMemoryProperties2 fn = e ? e->get_mem_props2 : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, pMemoryProperties);
+        if (pMemoryProperties) clamp_memory_heaps(&pMemoryProperties->memoryProperties);
+    }
+}
+
+static void VKAPI_CALL shim_GetPhysicalDeviceMemoryProperties2KHR(
+    VkPhysicalDevice physicalDevice,
+    VkPhysicalDeviceMemoryProperties2 *pMemoryProperties) {
+    pthread_mutex_lock(&g_lock);
+    InstEntry *e = find_inst(physicalDevice);
+    PFN_vkGetPhysicalDeviceMemoryProperties2 fn = e ? e->get_mem_props2_khr : NULL;
+    pthread_mutex_unlock(&g_lock);
+    if (fn) {
+        fn(physicalDevice, pMemoryProperties);
+        if (pMemoryProperties) clamp_memory_heaps(&pMemoryProperties->memoryProperties);
+    }
+}
+
 static VkResult VKAPI_CALL shim_GetPhysicalDeviceImageFormatProperties2KHR(
     VkPhysicalDevice physicalDevice,
     const VkPhysicalDeviceImageFormatInfo2 *pImageFormatInfo,
@@ -495,6 +560,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
     if (!strcmp(pName, "vkGetPhysicalDeviceImageFormatProperties")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceImageFormatProperties;
     if (!strcmp(pName, "vkGetPhysicalDeviceImageFormatProperties2")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceImageFormatProperties2;
     if (!strcmp(pName, "vkGetPhysicalDeviceImageFormatProperties2KHR")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceImageFormatProperties2KHR;
+    if (!strcmp(pName, "vkGetPhysicalDeviceMemoryProperties")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceMemoryProperties;
+    if (!strcmp(pName, "vkGetPhysicalDeviceMemoryProperties2")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceMemoryProperties2;
+    if (!strcmp(pName, "vkGetPhysicalDeviceMemoryProperties2KHR")) return (PFN_vkVoidFunction)shim_GetPhysicalDeviceMemoryProperties2KHR;
     pthread_mutex_lock(&g_lock);
     InstEntry *e = find_inst(instance);
     PFN_vkGetInstanceProcAddr gipa = e ? e->gipa : NULL;
