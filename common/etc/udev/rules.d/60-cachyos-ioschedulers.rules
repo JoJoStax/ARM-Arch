@@ -1,2 +1,2 @@
-# Use kyber low-latency scheduler on UFS flash
-ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber"
+# Use kyber low-latency scheduler and 2 MiB read-ahead on UFS flash for large game .pak streaming
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber", ATTR{queue/read_ahead_kb}="2048"

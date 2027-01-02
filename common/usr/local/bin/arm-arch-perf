@@ -20,11 +20,13 @@ GPU_THERMAL_CAP_HZ="${GPU_THERMAL_CAP_HZ:-1100000000}"
 GPU_POLL_MS="${GPU_POLL_MS:-10}"
 BIG_POLICIES="${BIG_POLICIES:-policy4 policy7}"
 LITTLE_POLICIES="${LITTLE_POLICIES:-policy0}"
+BIG_THERMAL_MAX_KHZ="${BIG_THERMAL_MAX_KHZ:-2200000}"
+PRIME_THERMAL_MAX_KHZ="${PRIME_THERMAL_MAX_KHZ:-2400000}"
 SCHEDUTIL_RATE_US="${SCHEDUTIL_RATE_US:-500}"
 THERMAL_HIGH_MC="${THERMAL_HIGH_MC:-82000}"   # 82.0 C -> step down
 THERMAL_LOW_MC="${THERMAL_LOW_MC:-72000}"     # 72.0 C -> allow boost again
 POLL_INTERVAL_SEC="${POLL_INTERVAL_SEC:-2}"
-GAME_PROC_REGEX="${GAME_PROC_REGEX:-gamescope|wine64-preloader|deadlock\.exe|FEXInterpreter}"
+GAME_PROC_REGEX="${GAME_PROC_REGEX:-gamescope|wine64-preloader|deadlock\.exe|DevilMayCry5\.exe|FEXInterpreter}"
 
 # shellcheck source=/dev/null
 [ -f /etc/default/arm-arch-perf ] && source /etc/default/arm-arch-perf
@@ -34,14 +36,37 @@ write_sysfs() {
   [ -w "$path" ] && printf '%s' "$val" > "$path" 2>/dev/null || true
 }
 
+restore_policy_max_freq() {
+  local p="$1"
+  local dir="/sys/devices/system/cpu/cpufreq/$p"
+  [ -r "$dir/cpuinfo_max_freq" ] || return 0
+  write_sysfs "$(cat "$dir/cpuinfo_max_freq" 2>/dev/null)" "$dir/scaling_max_freq"
+}
+
 tune_schedutil_policy() {
   local p="$1"
   local dir="/sys/devices/system/cpu/cpufreq/$p"
   [ -d "$dir" ] || return 0
+  restore_policy_max_freq "$p"
   write_sysfs "schedutil" "$dir/scaling_governor"
   write_sysfs "$SCHEDUTIL_RATE_US" "$dir/schedutil/rate_limit_us"
   write_sysfs "$SCHEDUTIL_RATE_US" "$dir/schedutil/up_rate_limit_us"
   write_sysfs "2000" "$dir/schedutil/down_rate_limit_us"
+}
+
+throttle_steamwebhelper() {
+  local mode="$1" pid
+  for pid in $(pgrep -f "steamwebhelper" 2>/dev/null || true); do
+    if [ "$mode" = "gaming" ]; then
+      renice -n 19 -p "$pid" >/dev/null 2>&1 || true
+      ionice -c 3 -p "$pid" >/dev/null 2>&1 || true
+      command -v taskset >/dev/null 2>&1 && taskset -pc 0-3 "$pid" >/dev/null 2>&1 || true
+    else
+      renice -n 0 -p "$pid" >/dev/null 2>&1 || true
+      ionice -c 2 -n 4 -p "$pid" >/dev/null 2>&1 || true
+      command -v taskset >/dev/null 2>&1 && taskset -pc 0-7 "$pid" >/dev/null 2>&1 || true
+    fi
+  done
 }
 
 apply_balanced() {
@@ -50,6 +75,7 @@ apply_balanced() {
     tune_schedutil_policy "$p"
   done
   write_sysfs "0" "/sys/kernel/mm/ksm/run"
+  throttle_steamwebhelper balanced
   if [ -d "$GPU_DEVFREQ" ]; then
     write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
     write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
@@ -65,9 +91,11 @@ apply_gaming() {
     tune_schedutil_policy "$p"
   done
   for p in $BIG_POLICIES; do
+    restore_policy_max_freq "$p"
     write_sysfs "performance" "/sys/devices/system/cpu/cpufreq/$p/scaling_governor"
   done
   write_sysfs "0" "/sys/kernel/mm/ksm/run"
+  throttle_steamwebhelper gaming
   if [ -d "$GPU_DEVFREQ" ]; then
     write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
     write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
@@ -79,9 +107,19 @@ apply_gaming() {
 
 apply_thermal_guard() {
   local p
-  for p in $LITTLE_POLICIES $BIG_POLICIES; do
+  for p in $LITTLE_POLICIES; do
     tune_schedutil_policy "$p"
   done
+  # Cap big/prime CPU clocks alongside GPU so CPU heat doesn't starve Mali-G615
+  for p in $BIG_POLICIES; do
+    write_sysfs "schedutil" "/sys/devices/system/cpu/cpufreq/$p/scaling_governor"
+    if [ "$p" = "policy7" ]; then
+      write_sysfs "$PRIME_THERMAL_MAX_KHZ" "/sys/devices/system/cpu/cpufreq/$p/scaling_max_freq"
+    else
+      write_sysfs "$BIG_THERMAL_MAX_KHZ" "/sys/devices/system/cpu/cpufreq/$p/scaling_max_freq"
+    fi
+  done
+  throttle_steamwebhelper gaming
   if [ -d "$GPU_DEVFREQ" ]; then
     write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
     write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
