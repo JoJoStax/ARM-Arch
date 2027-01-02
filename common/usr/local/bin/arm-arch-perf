@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# ARM-Arch thermal-aware CPU & Mali-G615 GPU performance manager
-# Replaces static 24/7 performance locking with:
-#   - Fast-ramp schedutil on idle/desktop (low heat, good battery)
-#   - Auto-detected gaming boost (big/prime cores + 1400 MHz Mali-G615)
-#   - Thermal hysteresis guard (steps down before hardware throttle cliffs)
+# ARM-Arch thermal-aware CPU & Mali-G615 GPU performance manager (zero per-game config)
+#   - Balanced desktop: fast-ramp schedutil on all clusters, GPU simple_ondemand
+#   - Any active game (auto-detected):
+#       * Pins game threads to big/prime A715 cores (cpu4-7)
+#       * SIGSTOPs steamwebhelper renderer/gpu children (150% -> 0% background CPU)
+#       * Locks big/prime to performance + Mali-G615 to 1400 MHz
+#   - 2-tier thermal hysteresis:
+#       * Tier 1 (>=86 C, resume <78 C): cap CPU big/prime (2.2/2.4 GHz), keep GPU 1400 MHz
+#       * Tier 2 (>=92 C, resume <84 C): also step GPU down to simple_ondemand (542-1158 MHz)
 #
 # Usage:
 #   arm-arch-perf daemon     # run continuous monitor (systemd service)
@@ -16,17 +20,22 @@ set -euo pipefail
 GPU_DEVFREQ="${GPU_DEVFREQ:-/sys/class/devfreq/13000000.gpu}"
 GPU_MIN_HZ="${GPU_MIN_HZ:-542000000}"
 GPU_MAX_HZ="${GPU_MAX_HZ:-1400000000}"
-GPU_THERMAL_CAP_HZ="${GPU_THERMAL_CAP_HZ:-1100000000}"
+GPU_THERMAL_CAP_HZ="${GPU_THERMAL_CAP_HZ:-1158000000}"
 GPU_POLL_MS="${GPU_POLL_MS:-10}"
 BIG_POLICIES="${BIG_POLICIES:-policy4 policy7}"
 LITTLE_POLICIES="${LITTLE_POLICIES:-policy0}"
+BIG_CORES="${BIG_CORES:-4-7}"
+LITTLE_CORES="${LITTLE_CORES:-0-3}"
+ALL_CORES="${ALL_CORES:-0-7}"
 BIG_THERMAL_MAX_KHZ="${BIG_THERMAL_MAX_KHZ:-2200000}"
 PRIME_THERMAL_MAX_KHZ="${PRIME_THERMAL_MAX_KHZ:-2400000}"
 SCHEDUTIL_RATE_US="${SCHEDUTIL_RATE_US:-500}"
-THERMAL_HIGH_MC="${THERMAL_HIGH_MC:-82000}"   # 82.0 C -> step down
-THERMAL_LOW_MC="${THERMAL_LOW_MC:-72000}"     # 72.0 C -> allow boost again
+THERMAL_CPU_HIGH_MC="${THERMAL_CPU_HIGH_MC:-86000}"   # 86.0 C -> Tier 1 (trim CPU, keep GPU 1400 MHz)
+THERMAL_CPU_LOW_MC="${THERMAL_CPU_LOW_MC:-78000}"     # 78.0 C -> exit Tier 1
+THERMAL_GPU_HIGH_MC="${THERMAL_GPU_HIGH_MC:-92000}"   # 92.0 C -> Tier 2 (also trim GPU)
+THERMAL_GPU_LOW_MC="${THERMAL_GPU_LOW_MC:-84000}"     # 84.0 C -> exit Tier 2
 POLL_INTERVAL_SEC="${POLL_INTERVAL_SEC:-2}"
-GAME_PROC_REGEX="${GAME_PROC_REGEX:-gamescope|wine64-preloader|deadlock\.exe|DevilMayCry5\.exe|FEXInterpreter}"
+PAUSE_STEAMWEBHELPER="${PAUSE_STEAMWEBHELPER:-1}"
 
 # shellcheck source=/dev/null
 [ -f /etc/default/arm-arch-perf ] && source /etc/default/arm-arch-perf
@@ -54,19 +63,56 @@ tune_schedutil_policy() {
   write_sysfs "2000" "$dir/schedutil/down_rate_limit_us"
 }
 
-throttle_steamwebhelper() {
-  local mode="$1" pid
+# Detect any active Proton/Wine/FEX/gamescope game PIDs automatically (zero per-game list)
+find_game_pids() {
+  ps -eo pid=,args= 2>/dev/null | awk '
+    /gamescope|wine64-preloader|FEXInterpreter/ && !/awk/ { print $1; next }
+    /steamapps\/common\/.*\.exe/ && !/awk/ { print $1; next }
+    /\.exe([[:space:]]|$)/ && !/(steam|winedevice|services|explorer|plugplay|svchost|rpcss|conhost|tabtip|start|msiexec|regedit|wineboot|rundll32)\.exe/ && !/awk/ { print $1; next }
+  '
+}
+
+game_active() {
+  [ -n "$(find_game_pids)" ]
+}
+
+pin_active_games() {
+  command -v taskset >/dev/null 2>&1 || return 0
+  local pid
+  for pid in $(find_game_pids); do
+    taskset -apc "$BIG_CORES" "$pid" >/dev/null 2>&1 || true
+    renice -n -5 -p "$pid" >/dev/null 2>&1 || true
+  done
+}
+
+manage_steamwebhelper() {
+  local mode="$1" pid cmd
   for pid in $(pgrep -f "steamwebhelper" 2>/dev/null || true); do
+    cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
     if [ "$mode" = "gaming" ]; then
       renice -n 19 -p "$pid" >/dev/null 2>&1 || true
       ionice -c 3 -p "$pid" >/dev/null 2>&1 || true
-      command -v taskset >/dev/null 2>&1 && taskset -pc 0-3 "$pid" >/dev/null 2>&1 || true
+      command -v taskset >/dev/null 2>&1 && taskset -pc "$LITTLE_CORES" "$pid" >/dev/null 2>&1 || true
+      # Pause heavy Chromium renderer/gpu children while gaming so they burn 0% CPU
+      if [ "$PAUSE_STEAMWEBHELPER" = "1" ] && [[ "$cmd" == *"--type=renderer"* || "$cmd" == *"--type=gpu-process"* ]]; then
+        kill -STOP "$pid" 2>/dev/null || true
+      fi
     else
+      kill -CONT "$pid" 2>/dev/null || true
       renice -n 0 -p "$pid" >/dev/null 2>&1 || true
       ionice -c 2 -n 4 -p "$pid" >/dev/null 2>&1 || true
-      command -v taskset >/dev/null 2>&1 && taskset -pc 0-7 "$pid" >/dev/null 2>&1 || true
+      command -v taskset >/dev/null 2>&1 && taskset -pc "$ALL_CORES" "$pid" >/dev/null 2>&1 || true
     fi
   done
+}
+
+lock_gpu_max() {
+  [ -d "$GPU_DEVFREQ" ] || return 0
+  write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
+  write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
+  write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/max_freq"
+  write_sysfs "userspace" "$GPU_DEVFREQ/governor"
+  write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
 }
 
 apply_balanced() {
@@ -75,7 +121,7 @@ apply_balanced() {
     tune_schedutil_policy "$p"
   done
   write_sysfs "0" "/sys/kernel/mm/ksm/run"
-  throttle_steamwebhelper balanced
+  manage_steamwebhelper balanced
   if [ -d "$GPU_DEVFREQ" ]; then
     write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
     write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
@@ -95,22 +141,17 @@ apply_gaming() {
     write_sysfs "performance" "/sys/devices/system/cpu/cpufreq/$p/scaling_governor"
   done
   write_sysfs "0" "/sys/kernel/mm/ksm/run"
-  throttle_steamwebhelper gaming
-  if [ -d "$GPU_DEVFREQ" ]; then
-    write_sysfs "$((GPU_MAX_HZ / 1000000))" "/sys/module/panthor/parameters/soft_max_mhz"
-    write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
-    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/max_freq"
-    write_sysfs "userspace" "$GPU_DEVFREQ/governor"
-    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
-  fi
+  manage_steamwebhelper gaming
+  pin_active_games
+  lock_gpu_max
 }
 
-apply_thermal_guard() {
+apply_thermal_tier1() {
+  # Trim CPU big/prime clocks first while keeping Mali-G615 GPU at full 1400 MHz
   local p
   for p in $LITTLE_POLICIES; do
     tune_schedutil_policy "$p"
   done
-  # Cap big/prime CPU clocks alongside GPU so CPU heat doesn't starve Mali-G615
   for p in $BIG_POLICIES; do
     write_sysfs "schedutil" "/sys/devices/system/cpu/cpufreq/$p/scaling_governor"
     if [ "$p" = "policy7" ]; then
@@ -119,7 +160,14 @@ apply_thermal_guard() {
       write_sysfs "$BIG_THERMAL_MAX_KHZ" "/sys/devices/system/cpu/cpufreq/$p/scaling_max_freq"
     fi
   done
-  throttle_steamwebhelper gaming
+  manage_steamwebhelper gaming
+  pin_active_games
+  lock_gpu_max
+}
+
+apply_thermal_tier2() {
+  # Hard thermal guard: trim both CPU and Mali-G615 GPU
+  apply_thermal_tier1
   if [ -d "$GPU_DEVFREQ" ]; then
     write_sysfs "simple_ondemand" "$GPU_DEVFREQ/governor"
     write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
@@ -134,7 +182,6 @@ max_soc_temp_mc() {
     [ -r "$z/temp" ] || continue
     type=""
     [ -r "$z/type" ] && type="$(cat "$z/type" 2>/dev/null || true)"
-    # Skip battery/charger/skin zones if clearly labeled; track CPU/GPU/SoC zones
     case "$type" in
       *batt*|*chg*|*usb*|*pmic*) continue ;;
     esac
@@ -146,19 +193,16 @@ max_soc_temp_mc() {
   echo "$max"
 }
 
-game_active() {
-  pgrep -f "$GAME_PROC_REGEX" >/dev/null 2>&1
-}
-
 print_status() {
-  local p dir gov cur
+  local p dir gov cur maxf
   echo "=== CPU Policies ==="
   for dir in /sys/devices/system/cpu/cpufreq/policy*; do
     [ -d "$dir" ] || continue
     p="$(basename "$dir")"
     gov="$(cat "$dir/scaling_governor" 2>/dev/null || echo '?')"
     cur="$(cat "$dir/scaling_cur_freq" 2>/dev/null || echo 0)"
-    printf "  %-8s governor=%-15s cur=%d MHz\n" "$p" "$gov" "$((cur / 1000))"
+    maxf="$(cat "$dir/scaling_max_freq" 2>/dev/null || echo 0)"
+    printf "  %-8s governor=%-15s cur=%4d MHz (max=%d MHz)\n" "$p" "$gov" "$((cur / 1000))" "$((maxf / 1000))"
   done
   echo "=== GPU ($GPU_DEVFREQ) ==="
   if [ -d "$GPU_DEVFREQ" ]; then
@@ -182,7 +226,7 @@ print_status() {
 run_daemon() {
   local state="init"
   local temp_mc=0
-  local throttled=0
+  local tier=0
   trap 'apply_balanced; exit 0' INT TERM
 
   apply_balanced
@@ -190,27 +234,33 @@ run_daemon() {
 
   while true; do
     temp_mc="$(max_soc_temp_mc)"
-    if [ "$throttled" -eq 0 ] && [ "$temp_mc" -ge "$THERMAL_HIGH_MC" ]; then
-      throttled=1
-      if [ "$state" != "thermal" ]; then
-        apply_thermal_guard
-        state="thermal"
-      fi
-    elif [ "$throttled" -eq 1 ] && [ "$temp_mc" -le "$THERMAL_LOW_MC" ]; then
-      throttled=0
+
+    # 2-tier thermal state machine with hysteresis
+    if [ "$temp_mc" -ge "$THERMAL_GPU_HIGH_MC" ]; then
+      tier=2
+    elif [ "$tier" -eq 2 ] && [ "$temp_mc" -le "$THERMAL_GPU_LOW_MC" ]; then
+      tier=1
+    elif [ "$tier" -eq 0 ] && [ "$temp_mc" -ge "$THERMAL_CPU_HIGH_MC" ]; then
+      tier=1
+    elif [ "$tier" -eq 1 ] && [ "$temp_mc" -le "$THERMAL_CPU_LOW_MC" ]; then
+      tier=0
     fi
 
-    if [ "$throttled" -eq 0 ]; then
-      if game_active; then
-        if [ "$state" != "gaming" ]; then
-          apply_gaming
-          state="gaming"
-        fi
+    if game_active; then
+      if [ "$tier" -eq 2 ]; then
+        [ "$state" != "thermal2" ] && { apply_thermal_tier2; state="thermal2"; }
+      elif [ "$tier" -eq 1 ]; then
+        [ "$state" != "thermal1" ] && { apply_thermal_tier1; state="thermal1"; }
       else
-        if [ "$state" != "balanced" ]; then
-          apply_balanced
-          state="balanced"
-        fi
+        [ "$state" != "gaming" ] && { apply_gaming; state="gaming"; }
+      fi
+      # Re-pin newly spawned game/steamwebhelper threads while gaming
+      pin_active_games
+      manage_steamwebhelper gaming
+    else
+      if [ "$state" != "balanced" ]; then
+        apply_balanced
+        state="balanced"
       fi
     fi
 
@@ -222,10 +272,11 @@ case "${1:-status}" in
   daemon) run_daemon ;;
   auto|balanced) apply_balanced ;;
   gaming|boost|max) apply_gaming ;;
-  thermal) apply_thermal_guard ;;
+  thermal1) apply_thermal_tier1 ;;
+  thermal2|thermal) apply_thermal_tier2 ;;
   status) print_status ;;
   *)
-    echo "Usage: $0 [daemon|auto|gaming|thermal|status]" >&2
+    echo "Usage: $0 [daemon|auto|gaming|thermal1|thermal2|status]" >&2
     exit 1
     ;;
 esac

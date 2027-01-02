@@ -9,6 +9,12 @@ if [ "${ARMARCH_STOCK_PANVK:-0}" != "1" ] && [ -f /opt/arm-arch-panvk/share/vulk
 fi
 export PROTON_USE_XALIA="${PROTON_USE_XALIA:-0}"
 export PROTON_ENABLE_NTSYNC="${PROTON_ENABLE_NTSYNC:-1}"
+if [ -z "${DXVK_CONFIG_FILE:-}" ] && [ -f /etc/arm-arch/dxvk.conf ]; then
+  export PRESSURE_VESSEL_FILESYSTEMS_RO="${PRESSURE_VESSEL_FILESYSTEMS_RO:+${PRESSURE_VESSEL_FILESYSTEMS_RO}:}/etc/arm-arch"
+  export DXVK_CONFIG_FILE="/etc/arm-arch/dxvk.conf"
+fi
+export FEX_MULTIBLOCK="${FEX_MULTIBLOCK:-1}"
+export FEX_HALFBARRIERTSOENABLED="${FEX_HALFBARRIERTSOENABLED:-1}"
 export DISPLAY="${DISPLAY:-:0}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
