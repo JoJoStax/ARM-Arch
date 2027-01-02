@@ -112,7 +112,13 @@ lock_gpu_max() {
   write_sysfs "$GPU_MIN_HZ" "$GPU_DEVFREQ/min_freq"
   write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/max_freq"
   write_sysfs "userspace" "$GPU_DEVFREQ/governor"
-  write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
+  # buntos panthor_devfreq_limit_step() caps each rise to +25%; step until cur_freq reaches target
+  local i cur
+  for i in 1 2 3 4 5 6 7 8; do
+    write_sysfs "$GPU_MAX_HZ" "$GPU_DEVFREQ/userspace/set_freq"
+    cur="$(cat "$GPU_DEVFREQ/cur_freq" 2>/dev/null || echo 0)"
+    [ "$cur" -ge "$GPU_MAX_HZ" ] && break
+  done
 }
 
 apply_balanced() {
